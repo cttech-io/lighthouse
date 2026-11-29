@@ -103,8 +103,8 @@ fun TopBar(
                 ) {
                     itemsIndexed(tabs, key = { _, t -> t.key }) { i, tab ->
                         val active = i == selected
-                        val bg by animateColorAsState(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent, label = "tabBg")
-                        val fg by animateColorAsState(if (active) Color.White else Lh.colors.textMuted, label = "tabFg")
+                        val bg by animateColorAsState(if (active) Lh.colors.text.copy(alpha = 0.16f) else Color.Transparent, label = "tabBg")
+                        val fg by animateColorAsState(if (active) Lh.colors.text else Lh.colors.textMuted, label = "tabFg")
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(50))
@@ -160,7 +160,7 @@ fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier, on
                         Box(if (buttons.size > 1) Modifier.pointerInput(b) { detectTapGestures { onTap(b) } } else Modifier) { ButtonGlyph(b, round = true) }
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text(label, color = Color.White, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                    Text(label, color = Lh.colors.text, fontSize = 14.sp, maxLines = 1, softWrap = false)
                 }
             }
         },
@@ -289,6 +289,6 @@ private fun Clock(size: androidx.compose.ui.unit.TextUnit) {
             delay((60 - now.second) * 1000L)
         }
     }
-    Text(now.format(fmt), color = Color.White, fontSize = size, fontWeight = FontWeight.Medium)
+    Text(now.format(fmt), color = Lh.colors.text, fontSize = size, fontWeight = FontWeight.Medium)
 }
 

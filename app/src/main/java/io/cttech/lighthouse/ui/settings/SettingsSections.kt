@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -251,7 +252,7 @@ internal fun LibraryAppsSection(vm: HomeViewModel, info: LibraryInfo, hasAccess:
 @Composable
 internal fun CollectionsSection(vm: HomeViewModel, collections: List<io.cttech.lighthouse.model.GameCollection>) {
     SectionTitle("Collections")
-    Note("Your own shelves, each a row on HOME (order and hide them in Appearance → Home sections). Add games from their options: Select, or long-press. Rename one with A on its name.")
+    Note("Your own shelves, each a row on HOME (order them under Home sections above). Add games from their options: Select, or long-press. Rename one with A on its name.")
     collections.forEach { c ->
         key(c.id) {
             var name by remember(c.name) { mutableStateOf(c.name) }
@@ -279,23 +280,58 @@ internal fun CollectionsSection(vm: HomeViewModel, collections: List<io.cttech.l
     )
 }
 
+/** Hidden games and apps: one row; A lists them to unhide (the list can be long, so it stays out of the page). */
 @Composable
-internal fun HiddenSection(hidden: List<Game>, onUnhide: (Game) -> Unit) {
-    SectionTitle("Hidden")
-    if (hidden.isEmpty()) Note("Nothing hidden. Hide apps or games from their options (Select, or long-press).")
-    hidden.forEach { g ->
-        key(g.key) { SettingRow(g.title, "Unhide", note = g.subtitle) { onUnhide(g) } }
+internal fun HiddenRow(hidden: List<Game>, onUnhide: (Game) -> Unit) {
+    val overlay = LocalOverlayHost.current
+    val r = remember { FocusRequester() }
+    val current = androidx.compose.runtime.rememberUpdatedState(hidden)
+    SettingRow(
+        "Hidden", if (hidden.isEmpty()) "None" else "${hidden.size} · Show list", Modifier.focusRequester(r),
+        note = "Hide apps or games from their options (Select, or long-press). A here lists them; A on one brings it back.",
+    ) {
+        if (hidden.isEmpty()) return@SettingRow
+        overlay.show(r) {
+            val list = current.value
+            if (list.isEmpty()) { androidx.compose.runtime.LaunchedEffect(Unit) { overlay.close() }; return@show }
+            key(list.size) { // a fresh list (and focus on its first row) after each unhide
+                OptionPicker(
+                    title = "Hidden · A to unhide",
+                    options = list,
+                    selected = null,
+                    label = { it.title },
+                    detail = { it.subtitle },
+                    onPick = onUnhide,
+                    onClose = overlay::close,
+                )
+            }
+        }
     }
 }
 
-/** Which Android apps count as games (Continue playing). Automatic guess unless overridden. */
+/** Which Android apps count as games (Continue playing). Automatic guess unless overridden; A on one switches it. */
 @Composable
-internal fun GameAppsSection(vm: HomeViewModel, apps: List<AppRow>) {
-    SectionTitle("Apps that count as games")
-    Note("Games show up in Continue playing; other apps don't. Lighthouse guesses; change any app here or from its options.")
-    apps.forEach { row ->
-        key(row.game.key) {
-            SettingRow(row.game.title, (if (row.game.isGame) "Game" else "Not a game") + if (row.automatic) " (auto)" else "") { vm.toggleCountsAsGame(row.game) }
+internal fun GameAppsRow(vm: HomeViewModel, apps: List<AppRow>) {
+    val overlay = LocalOverlayHost.current
+    val r = remember { FocusRequester() }
+    val current = androidx.compose.runtime.rememberUpdatedState(apps)
+    val games = apps.count { it.game.isGame }
+    SettingRow(
+        "Apps that count as games", "$games of ${apps.size} · Change", Modifier.focusRequester(r),
+        note = "Games show up in Continue playing; other apps don't. Lighthouse guesses; change any app here or from its options.",
+    ) {
+        overlay.show(r) {
+            OptionPicker(
+                title = "Apps that count as games",
+                options = current.value.map { it.game.key },
+                selected = null,
+                label = { k -> current.value.firstOrNull { it.game.key == k }?.game?.title ?: k },
+                detail = { k ->
+                    current.value.firstOrNull { it.game.key == k }?.let { (if (it.game.isGame) "✓ Game" else "Not a game") + if (it.automatic) " (automatic)" else "" }
+                },
+                onPick = { k -> current.value.firstOrNull { it.game.key == k }?.let { vm.toggleCountsAsGame(it.game) } },
+                onClose = overlay::close,
+            )
         }
     }
 }
@@ -305,6 +341,7 @@ internal fun GameAppsSection(vm: HomeViewModel, apps: List<AppRow>) {
 /** Tab names, order and visibility. HOME is always first. */
 @Composable
 internal fun PlatformsSection(vm: HomeViewModel, info: LibraryInfo, first: Modifier = Modifier) {
+    SectionTitle("Platform tabs")
     Note("HOME always comes first. Rename a tab with A on its name; ◀ ▶ move it; hidden platforms leave the tabs and HOME.")
     info.platforms.forEachIndexed { i, row ->
         key(row.def.id) {
@@ -437,6 +474,23 @@ internal fun ThemeSection(themes: List<LhTheme>, first: Modifier = Modifier) {
     Note("Add your own: put a folder with a theme.json (and background images) in Lighthouse/themes/ on your storage. See docs/THEMES.md in the Lighthouse repo.")
 }
 
+/** Interface font. "Theme's font" follows the theme; anything else sticks across themes. Changes apply at once. */
+@Composable
+internal fun FontRow(modifier: Modifier = Modifier) {
+    val settings = LocalAppSettings.current
+    val theme = io.cttech.lighthouse.theme.Lh.theme
+    val fonts = io.cttech.lighthouse.theme.LhFonts
+    val current = fonts.resolve(settings.fontId, theme)
+    ChoiceRow(
+        label = "Font",
+        options = listOf(fonts.THEME) + fonts.all.map { it.id },
+        selected = settings.fontId.takeIf { it == fonts.THEME || fonts.byId(it) != null } ?: fonts.THEME,
+        display = { id -> if (id == fonts.THEME) "Theme's font: ${current.name}" else fonts.byId(id)?.name ?: id },
+        modifier = modifier,
+        note = current.note + " ◀ ▶ to try each one: the whole interface switches as you go.",
+    ) { settings.updateFont(it) }
+}
+
 /** Layout and card size for the game shelves. */
 @Composable
 internal fun ShelfSection() {
@@ -460,13 +514,13 @@ internal fun ShelfSection() {
 
 /** The HOME page's sections: their order and which are shown. A on one: move up/down, hide/show. */
 @Composable
-internal fun HomeSectionsSection(collections: List<io.cttech.lighthouse.model.GameCollection>) {
+internal fun HomeSectionsSection(collections: List<io.cttech.lighthouse.model.GameCollection>, first: Modifier = Modifier) {
     val settings = LocalAppSettings.current
     val overlay = LocalOverlayHost.current
     SectionTitle("Home sections")
     Note("The first section shown gets the large covers. Empty sections are skipped.")
     ToggleRow(
-        "Library stats", settings.showHomeStats,
+        "Library stats", settings.showHomeStats, first,
         note = "A line at the top of HOME: games, apps, free space and when the library was last scanned.",
     ) { settings.updateShowHomeStats(it) }
     val order = io.cttech.lighthouse.system.withCollections(settings.homeSectionOrder, collections.map { it.sectionId })
@@ -499,13 +553,18 @@ internal fun HomeSectionsSection(collections: List<io.cttech.lighthouse.model.Ga
     }
 }
 
-/** Theme preview: its HOME background (or a swatch of its colours), name, and a ring when focused. */
+/**
+ * Theme preview: a miniature HOME in the theme's own background, colours, cover shape and font, so themes can be
+ * compared without applying each one. A ring when focused; "Current" under the one in use.
+ */
 @Composable
 private fun ThemeCard(theme: LhTheme, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val font = io.cttech.lighthouse.theme.LhFonts.byId(theme.font)
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier
-            .width(176.dp)
+            .width(196.dp)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onSelect(); true } else false }
             .semantics { this.selected = selected } // TalkBack says "selected" rather than reading out "Current"
@@ -515,19 +574,41 @@ private fun ThemeCard(theme: LhTheme, selected: Boolean, modifier: Modifier = Mo
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(99.dp)
-                .background(Brush.linearGradient(listOf(theme.colors.accent.copy(alpha = 0.5f), theme.colors.background)), RoundedCornerShape(10.dp))
-                .then(if (focused || selected) Modifier.border(3.dp, if (focused) Color.White else theme.colors.accent, RoundedCornerShape(10.dp)) else Modifier),
+                .height(110.dp)
+                .clip(shape)
+                .background(
+                    if (theme.platformGradient) Brush.verticalGradient(listOf(lerp(theme.colors.accent, theme.colors.background, 0.6f), theme.colors.background))
+                    else Brush.verticalGradient(listOf(theme.colors.background, theme.colors.background)),
+                ),
         ) {
             theme.backgroundFor("home")?.let { bg ->
-                coil3.compose.AsyncImage(
-                    model = bg, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().padding(if (focused || selected) 3.dp else 0.dp).clip(RoundedCornerShape(8.dp)),
-                )
+                coil3.compose.AsyncImage(model = bg, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
+            if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = theme.scrim)))
+            // Mini HOME: a title in the theme's font and text colour, one focused cover and two more, a progress bar.
+            Column(Modifier.padding(10.dp).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    "Aa  Continue", color = theme.colors.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    fontFamily = font?.family ?: androidx.compose.ui.text.font.FontFamily.Default,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+                    val corner = RoundedCornerShape((theme.coverCorner.value * 0.35f).dp)
+                    Box(Modifier.width(34.dp).height(46.dp).background(theme.colors.surface, corner).border(2.dp, theme.colors.focus, corner))
+                    repeat(2) { Box(Modifier.width(28.dp).height(38.dp).background(theme.colors.surface.copy(alpha = 0.85f), corner)) }
+                }
+                Box(Modifier.width(80.dp).height(3.dp).background(theme.colors.textMuted.copy(alpha = 0.3f), RoundedCornerShape(50))) {
+                    Box(Modifier.fillMaxWidth(0.6f).height(3.dp).background(theme.colors.accent, RoundedCornerShape(50)))
+                }
+            }
+            if (focused || selected) Box(Modifier.fillMaxSize().border(3.dp, if (focused) Lh.colors.focus else theme.colors.accent, shape))
         }
-        Text(theme.name + if (theme.userTheme) " (yours)" else "", color = Color.White, fontSize = 14.sp, maxLines = 1)
-        if (selected) Text("Current", color = theme.colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics {})
+        Text(theme.name + if (theme.userTheme) " (yours)" else "", color = Lh.colors.text, fontSize = 14.sp, maxLines = 1)
+        Text(
+            if (selected) "Current" else font?.name ?: "System font",
+            color = if (selected) theme.colors.accent else Lh.colors.textMuted, fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
@@ -671,7 +752,7 @@ private fun TailscaleSettings() {
     if (!remember(context) { Tailscale.installed(context) }) return
     SectionTitle("Tailscale")
     Note("The Network panel turns Tailscale on and off. To switch an exit node from there too, enter its name as Tailscale shows it (e.g. \"home-server\").")
-    Text("Exit node", color = Color.White, fontSize = 16.sp)
+    Text("Exit node", color = Lh.colors.text, fontSize = 16.sp)
     ControllerTextField(
         value = settings.tailscaleExitNode,
         onValueChange = settings::updateTailscaleExitNode,
@@ -689,6 +770,7 @@ internal fun AboutSection(first: Modifier = Modifier) {
     val overlay = LocalOverlayHost.current
     val context = LocalContext.current
     val licences = remember { FocusRequester() }
+    SectionTitle("About")
     SettingRow("Lighthouse", "${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR})", first, note = "GPL-3.0 · github.com/cttech-io/lighthouse") {}
     SettingRow("Open-source licences", "${OpenSourceLibraries.size} libraries", Modifier.focusRequester(licences)) {
         overlay.show(licences) {
@@ -745,13 +827,13 @@ private fun CrashReportRow() {
         }
     }
     if (BuildConfig.DEBUG) SettingRow("Crash now", "Debug build", note = "Throws on purpose, to try the crash report.") {
-        throw IllegalStateException("Crash now (Settings → About, debug build)")
+        throw IllegalStateException("Crash now (Settings → System → About, debug build)")
     }
 }
 
 internal data class OpenSourceLibrary(val name: String, val licence: String, val url: String)
 
-// Everything bundled in the APK. Keep in step with gradle/libs.versions.toml and NOTICE.
+// Everything bundled in the APK. Keep in step with gradle/libs.versions.toml, res/font and NOTICE.
 internal val OpenSourceLibraries = listOf(
     OpenSourceLibrary("AndroidX (Jetpack Compose, Activity, Lifecycle, Core, Room)", "Apache-2.0", "https://developer.android.com/jetpack/androidx"),
     OpenSourceLibrary("Kotlin standard library", "Apache-2.0", "https://github.com/JetBrains/kotlin"),
@@ -761,6 +843,7 @@ internal val OpenSourceLibraries = listOf(
     OpenSourceLibrary("Accompanist Drawable Painter", "Apache-2.0", "https://github.com/google/accompanist"),
     OpenSourceLibrary("OkHttp and Okio", "Apache-2.0", "https://github.com/square/okhttp"),
     OpenSourceLibrary("ZXing", "Apache-2.0", "https://github.com/zxing/zxing"),
+    OpenSourceLibrary("Fonts: Inter, Nunito, Lexend, Space Grotesk, Exo 2, Rajdhani, Pixelify Sans", "OFL-1.1", "https://fonts.google.com"),
 )
 
 private fun String.prettyPath(): String = this

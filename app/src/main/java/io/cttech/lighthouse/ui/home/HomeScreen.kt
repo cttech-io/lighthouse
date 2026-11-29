@@ -101,7 +101,9 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val accent = tab.accent()
     // Read only in the draw phase, so the colour animation never recomposes the screen.
     val themeBg = Lh.colors.background
+    val flatBg = !Lh.theme.platformGradient
     val bgTop = animateColorAsState(lerpToDark(accent, 0.82f), tween(450), label = "bgTop")
+    val platformGlow = animateColorAsState(accent, tween(450), label = "platformGlow")
 
     val rootFocus = remember { FocusRequester() }
     var openPanel by remember { mutableStateOf<QuickPanel?>(null) }
@@ -126,7 +128,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val settings = io.cttech.lighthouse.system.LocalAppSettings.current
     var setupOpen by remember { mutableStateOf(!settings.setupDone) } // first-run setup (or "Run setup again")
     val coverOffer by vm.covers.offer.collectAsStateWithLifecycle()
-    // A crash report from the last run, asked about once (after setup, if that's open); kept in Settings → About.
+    // A crash report from the last run, asked about once (after setup, if that's open); kept in Settings → System → About.
     val scope = rememberCoroutineScope()
     var crashReport by remember { mutableStateOf<io.cttech.lighthouse.system.CrashReports.Report?>(null) }
     LaunchedEffect(setupOpen) {
@@ -203,7 +205,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             .onFocusChanged { rootFocused = it.isFocused }
             .focusable()
             // No theme image for this view: the original platform-tinted gradient.
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(bgTop.value, themeBg))) }
+            .drawBehind { if (flatBg) drawRect(themeBg) else drawRect(Brush.verticalGradient(listOf(bgTop.value, themeBg))) }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || overlay) return@onPreviewKeyEvent false
                 // Moving a favourite: the lifted card takes every button (◀ ▶ move it, A or B put it down).
@@ -222,7 +224,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 }
             },
     ) {
-        ThemeBackground(tab.key)
+        ThemeBackground(tab.key) { platformGlow.value }
         // Pop-ups and Settings are drawn over HOME; while one is open TalkBack shouldn't wander into HOME behind it.
         Column(Modifier.fillMaxSize().then(if (overlay) Modifier.clearAndSetSemantics {} else Modifier)) {
             TopBar(state.tabs, state.selectedTab, onSelect = vm::selectTab) {
@@ -490,7 +492,7 @@ private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAct
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         Column(Modifier.padding(horizontal = 40.dp).height(64.dp)) {
-            Text(current.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(current.title, color = Lh.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(current.detailLine(), color = Lh.colors.textMuted, fontSize = 15.sp)
         }
         LazyRow(
@@ -549,7 +551,7 @@ private fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions
     Column(Modifier.fillMaxSize()) {
         Text(
             current.title,
-            color = Color.White,
+            color = Lh.colors.text,
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -655,11 +657,11 @@ private fun CoverJobPill(job: io.cttech.lighthouse.covers.CoverJob?, modifier: M
         ) {
             Text(
                 if (j.running) "${j.label} · ${j.done}/${j.total}" else "${j.label}: ${j.found} new",
-                color = Color.White, fontSize = 14.sp,
+                color = Lh.colors.text, fontSize = 14.sp,
             )
             if (j.running && j.total > 0) {
                 Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.15f), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
+                Box(Modifier.fillMaxWidth().height(4.dp).background(Lh.colors.text.copy(alpha = 0.15f), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
                     Box(Modifier.fillMaxWidth(j.done / j.total.toFloat()).height(4.dp).background(Lh.colors.accent, androidx.compose.foundation.shape.RoundedCornerShape(50)))
                 }
             }
@@ -672,7 +674,7 @@ private fun CoverJobPill(job: io.cttech.lighthouse.covers.CoverJob?, modifier: M
  * theme's scrim on top. Draws nothing when the theme has no image, leaving the tinted gradient.
  */
 @Composable
-private fun ThemeBackground(viewKey: String) {
+private fun ThemeBackground(viewKey: String, tint: () -> Color) {
     val theme = Lh.theme
     val model = theme.backgroundFor(viewKey) ?: return
     androidx.compose.animation.Crossfade(model, animationSpec = tween(350), label = "themeBackground") { m ->
@@ -682,6 +684,17 @@ private fun ThemeBackground(viewKey: String) {
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
+    }
+    if (theme.platformTint > 0f) {
+        // Top right, where the art's interest is meant to be; read in the draw phase like the gradient behind.
+        Box(Modifier.fillMaxSize().drawBehind {
+            val c = tint()
+            drawRect(Brush.radialGradient(
+                listOf(c.copy(alpha = theme.platformTint), c.copy(alpha = theme.platformTint * 0.3f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.82f, size.height * 0.2f),
+                radius = size.maxDimension * 0.6f,
+            ))
+        })
     }
     if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = theme.scrim)))
 }

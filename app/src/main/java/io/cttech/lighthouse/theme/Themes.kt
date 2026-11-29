@@ -36,6 +36,15 @@ data class LhTheme(
     val scrim: Float,
     val backgrounds: Map<String, String>,
     val userTheme: Boolean,
+    /** Font the theme is designed around ([LhFonts] id), used unless the user picks one. Null: the system font. */
+    val font: String? = null,
+    /**
+     * 0..1: a glow of the current tab's platform colour laid over the background image, so one image gives every
+     * platform its own look. 0 (the default) leaves images exactly as drawn.
+     */
+    val platformTint: Float = 0f,
+    /** Views without an image fade from the platform's colour into [ThemeColors.background]; false keeps them flat (true black on OLED). */
+    val platformGradient: Boolean = true,
 ) {
     fun backgroundFor(viewKey: String): String? = backgrounds[viewKey] ?: backgrounds["default"]
 }
@@ -91,6 +100,9 @@ class ThemeRepository(private val context: Context) {
             scrim = o.optDouble("scrim", 0.0).toFloat().coerceIn(0f, 0.9f),
             backgrounds = bg?.keys()?.asSequence()?.associateWith { k -> base + bg.getString(k) } ?: emptyMap(),
             userTheme = user,
+            platformGradient = o.optBoolean("platformGradient", true),
+            platformTint = o.optDouble("platformTint", 0.0).toFloat().coerceIn(0f, 1f),
+            font = o.optString("font").takeIf { it.isNotBlank() && LhFonts.byId(it) != null },
         )
     }
 

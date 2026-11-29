@@ -39,7 +39,7 @@ enum class HomeLayout { Carousel, Grid }
 
 /** One of the user's own shelves; [keys] are its games in the order they were added. */
 data class GameCollection(val id: Long, val name: String, val keys: List<String>) {
-    /** Its id in the HOME section order (Settings → Appearance → Home sections). */
+    /** Its id in the HOME section order (Settings → Home → Home sections). */
     val sectionId: String get() = collectionSectionId(id)
 }
 

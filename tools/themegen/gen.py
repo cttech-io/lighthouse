@@ -215,6 +215,136 @@ def midnight(p):
     return svg(body, defs)
 
 
+# ---------------------------------------------------------------- Single-image themes
+# These ship two images, "home" and "platform" (every tab), and set platformTint in theme.json so the app adds each
+# platform's own colour on top. View keys: home -> home, platform -> default.
+SINGLE = ["home", "platform"]
+
+
+def aurora(v):
+    rnd = random.Random("aurora" + v)
+    stars = "".join(
+        f'<circle cx="{rnd.uniform(700, W):.0f}" cy="{rnd.uniform(0, 620):.0f}" r="{rnd.choice([.7, 1, 1.3])}" '
+        f'fill="#e8fbff" opacity="{rnd.uniform(.2, .75):.2f}"/>' for _ in range(170))
+
+    def ribbon(y0, amp, col, op, sw, seed):
+        r = random.Random(seed)
+        pts = [(x, y0 + amp * r.uniform(-1, 1)) for x in range(560, W + 241, 240)]
+        d = f"M{pts[0][0]} {pts[0][1]:.0f}"
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            d += f" S{x2 - 120} {y2 + amp * .6:.0f} {x2} {y2:.0f}"
+        return f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{sw}" opacity="{op}" stroke-linecap="round" filter="url(#bl)"/>'
+
+    calm = v == "platform"
+    ribbons = (ribbon(250, 80, "url(#ra)", .55 if calm else .8, 120, "a1") + ribbon(330, 110, "url(#rb)", .35 if calm else .6, 80, "a2")
+               + ("" if calm else ribbon(180, 60, "url(#ra)", .45, 50, "a3")))
+    # pine ridge in the bottom-right "floor", rising from the left so it has no hard edge
+    def ground(x):
+        return 1080 - 220 * max(0, min(1, (x - 700) / 700))
+    ridge, x = "", 700.0
+    while x < W + 40:
+        g, h = ground(x), rnd.uniform(50, 150) * max(.25, min(1, (x - 700) / 500))
+        ridge += f"L{x:.0f} {g:.0f} L{x + 18:.0f} {g - h:.0f} L{x + 36:.0f} {ground(x + 36):.0f} "
+        x += rnd.uniform(26, 46)
+    ridge = f'<path d="M700 1080 {ridge} L{W} 1080 Z" fill="#02060c" opacity=".92"/>'
+    sc_defs, sc_body = readability_scrim()
+    defs = ('<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#020611"/>'
+            '<stop offset=".6" stop-color="#06172a"/><stop offset="1" stop-color="#03101a"/></linearGradient>'
+            '<linearGradient id="ra" x1="0" x2="1"><stop offset="0" stop-color="#2cffc4" stop-opacity="0"/>'
+            '<stop offset=".45" stop-color="#2cffc4"/><stop offset="1" stop-color="#7a6cff"/></linearGradient>'
+            '<linearGradient id="rb" x1="0" x2="1"><stop offset="0" stop-color="#1fd1ff" stop-opacity="0"/>'
+            '<stop offset=".5" stop-color="#36f2a0"/><stop offset="1" stop-color="#c06cff"/></linearGradient>'
+            '<filter id="bl" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="38"/></filter>'
+            + grain(.05, 11) + sc_defs)
+    body = (f'<rect width="{W}" height="{H}" fill="url(#sky)"/>{stars}{ribbons}{ridge}'
+            f'{sc_body}<rect width="{W}" height="{H}" filter="url(#grain)"/>')
+    return svg(body, defs)
+
+
+def ember(v):
+    rnd = random.Random("ember" + v)
+    n = 70 if v == "platform" else 130
+    sparks = "".join(
+        f'<circle cx="{rnd.uniform(800, W):.0f}" cy="{rnd.uniform(120, H):.0f}" r="{rnd.uniform(1.2, 4.2):.1f}" '
+        f'fill="{rnd.choice(["#ffb347", "#ff7a2f", "#ffd27a"])}" opacity="{rnd.uniform(.25, .85):.2f}"/>' for _ in range(n))
+    streaks = "".join(f'<line x1="{x}" y1="{H}" x2="{x + 260}" y2="0"/>' for x in range(760, 2100, 58))
+    sc_defs, sc_body = readability_scrim()
+    defs = ('<radialGradient id="heat" cx=".88" cy="1.05" r=".85"><stop offset="0" stop-color="#ff6a1a" stop-opacity=".85"/>'
+            '<stop offset=".35" stop-color="#b8330c" stop-opacity=".45"/><stop offset=".75" stop-color="#3a0f05" stop-opacity=".15"/>'
+            '<stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
+            '<radialGradient id="warm" cx=".75" cy=".15" r=".5"><stop offset="0" stop-color="#ff9d4d" stop-opacity=".14"/>'
+            '<stop offset="1" stop-color="#ff9d4d" stop-opacity="0"/></radialGradient>'
+            '<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5"/></filter>'
+            + grain(.06, 5) + sc_defs)
+    body = (f'<rect width="{W}" height="{H}" fill="#0f0a08"/><rect width="{W}" height="{H}" fill="url(#heat)"/>'
+            f'<rect width="{W}" height="{H}" fill="url(#warm)"/>'
+            f'<g stroke="#ff8a3d" stroke-width="1" opacity=".05">{streaks}</g>'
+            f'<g filter="url(#glow)">{sparks}</g>{sparks}'
+            f'{sc_body}<rect width="{W}" height="{H}" filter="url(#grain)"/>')
+    return svg(body, defs)
+
+
+def phosphor(v):
+    rnd = random.Random("phosphor" + v)
+    # A field of glowing "pixels" fading in toward the right: no sprites, just a terminal-like grid of cells.
+    cells = ""
+    for gy in range(0, 27):
+        for gx in range(0, 48):
+            x, y = gx * 40, gy * 40
+            if x < 760:
+                continue
+            p = ((x - 760) / (W - 760)) ** 1.6 * (.35 if v == "platform" else .55)
+            if rnd.random() < p * .55:
+                cells += f'<rect x="{x + 6}" y="{y + 6}" width="28" height="28" fill="#39ff7a" opacity="{rnd.uniform(.05, .22):.2f}"/>'
+    scan = '<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.4" fill="#000" opacity=".55"/></pattern>'
+    sc_defs, sc_body = readability_scrim()
+    defs = ('<radialGradient id="crt" cx=".7" cy=".45" r=".8"><stop offset="0" stop-color="#0b3a1a"/>'
+            '<stop offset=".7" stop-color="#03130a"/><stop offset="1" stop-color="#010402"/></radialGradient>'
+            '<radialGradient id="vig" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/>'
+            '<stop offset="1" stop-color="#000" stop-opacity=".7"/></radialGradient>'
+            '<filter id="bloom" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter>'
+            + scan + grain(.05, 9) + sc_defs)
+    body = (f'<rect width="{W}" height="{H}" fill="url(#crt)"/><g filter="url(#bloom)">{cells}</g>{cells}'
+            f'<rect width="{W}" height="{H}" fill="url(#scan)"/><rect width="{W}" height="{H}" fill="url(#vig)"/>'
+            f'{sc_body}<rect width="{W}" height="{H}" filter="url(#grain)"/>')
+    return svg(body, defs)
+
+
+def sakura(v):
+    rnd = random.Random("sakura" + v)
+    n = 40 if v == "platform" else 80
+
+    def petal():
+        x, y = rnd.uniform(820, W), rnd.uniform(60, H - 80)
+        s = rnd.uniform(7, 17)
+        return (f'<ellipse cx="{x:.0f}" cy="{y:.0f}" rx="{s:.1f}" ry="{s * .55:.1f}" transform="rotate({rnd.uniform(0, 180):.0f} {x:.0f} {y:.0f})" '
+                f'fill="{rnd.choice(["#ffc1d9", "#ff9ec4", "#ffe0ec"])}" opacity="{rnd.uniform(.35, .85):.2f}"/>')
+    petals = "".join(petal() for _ in range(n))
+    # a branch reaching in from the top right, with blossom clusters along it
+    branch = ('<path d="M1940 70 C1800 120 1700 110 1600 190 C1530 245 1460 250 1380 300" fill="none" stroke="#1a0a14" stroke-width="16" stroke-linecap="round"/>'
+              '<path d="M1700 140 C1680 210 1640 250 1600 280" fill="none" stroke="#1a0a14" stroke-width="9" stroke-linecap="round"/>')
+    blossoms = ""
+    for bx, by in ((1880, 90), (1760, 125), (1640, 175), (1520, 250), (1420, 290), (1610, 275), (1690, 205)):
+        for _ in range(5):
+            x, y, r = bx + rnd.uniform(-26, 26), by + rnd.uniform(-22, 22), rnd.uniform(9, 16)
+            blossoms += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r:.0f}" fill="{rnd.choice(["#ffb3d1", "#ff8fbf", "#ffd6e6"])}" opacity=".9"/>'
+    sc_defs, sc_body = readability_scrim()
+    defs = ('<linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0a24"/>'
+            '<stop offset=".55" stop-color="#3d1438"/><stop offset=".8" stop-color="#6b2a4a"/><stop offset="1" stop-color="#2a0f1f"/></linearGradient>'
+            '<radialGradient id="moon" cx=".8" cy=".62" r=".22"><stop offset="0" stop-color="#ffd9c2" stop-opacity=".55"/>'
+            '<stop offset="1" stop-color="#ffd9c2" stop-opacity="0"/></radialGradient>'
+            '<filter id="soft"><feGaussianBlur stdDeviation="1.6"/></filter>'
+            + grain(.05, 13) + sc_defs)
+    body = (f'<rect width="{W}" height="{H}" fill="url(#dusk)"/><rect width="{W}" height="{H}" fill="url(#moon)"/>'
+            f'<circle cx="1530" cy="670" r="120" fill="#ffe6d6" opacity=".16"/>'
+            f'{branch}<g filter="url(#soft)">{blossoms}</g><g filter="url(#soft)">{petals}</g>'
+            f'{sc_body}<rect width="{W}" height="{H}" filter="url(#grain)"/>')
+    return svg(body, defs)
+
+
+SINGLE_THEMES = {"aurora": aurora, "ember": ember, "phosphor": phosphor, "sakura": sakura}
+
+
 THEMES = {"synthwave": synthwave, "heritage": heritage, "midnight": midnight}
 
 for name, fn in THEMES.items():
@@ -222,4 +352,9 @@ for name, fn in THEMES.items():
     for p in PLATFORMS:
         with open(os.path.join(OUT, name, f"{p}.svg"), "w") as f:
             f.write(fn(p))
+for name, fn in SINGLE_THEMES.items():
+    os.makedirs(os.path.join(OUT, name), exist_ok=True)
+    for v in SINGLE:
+        with open(os.path.join(OUT, name, f"{v}.svg"), "w") as f:
+            f.write(fn(v))
 print("ok")

@@ -1,0 +1,25 @@
+{
+  "id": "sakura",
+  "name": "Sakura Dusk",
+  "author": "Lighthouse",
+  "version": 1,
+  "font": "nunito",
+  "colors": {
+    "background": "#12081A",
+    "surface": "#22112B",
+    "accent": "#FF8FBF",
+    "text": "#FFF0F6",
+    "textMuted": "#D4B3C8",
+    "focus": "#FFC1D9"
+  },
+  "cover": {
+    "cornerRadius": 18,
+    "focusScale": 1.07
+  },
+  "scrim": 0.1,
+  "platformTint": 0.1,
+  "backgrounds": {
+    "default": "platform.webp",
+    "home": "home.webp"
+  }
+}

@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import io.cttech.lighthouse.system.DesktopMode
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.LocalTextStyle
+import io.cttech.lighthouse.theme.LhFonts
 import io.cttech.lighthouse.theme.LocalLhTheme
 import io.cttech.lighthouse.theme.ThemeRepository
 import io.cttech.lighthouse.system.LocalAppSettings
@@ -51,7 +53,13 @@ open class MainActivity : ComponentActivity() {
         setContent {
             val themes by home.themes.collectAsStateWithLifecycle()
             val theme = themes.firstOrNull { it.id == settings.themeId } ?: themes.firstOrNull() ?: ThemeRepository.Fallback
-            CompositionLocalProvider(LocalAppSettings provides settings, LocalLhTheme provides theme) {
+            // Every Text reads LocalTextStyle, so one font family here restyles the whole interface.
+            val font = LhFonts.resolve(settings.fontId, theme)
+            CompositionLocalProvider(
+                LocalAppSettings provides settings,
+                LocalLhTheme provides theme,
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = font.family),
+            ) {
                 // Full screen draws edge to edge under the (hidden) bars; a window keeps clear of its caption and taskbar.
                 Box(
                     Modifier.fillMaxSize().background(theme.colors.background)

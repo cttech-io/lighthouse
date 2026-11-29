@@ -147,7 +147,7 @@ internal fun SearchScreen(
             val focusedTitle = results.firstOrNull { it.key == focusedKey }?.title
             Text(
                 focusedTitle ?: " ",
-                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                color = Lh.colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (results.isEmpty()) {

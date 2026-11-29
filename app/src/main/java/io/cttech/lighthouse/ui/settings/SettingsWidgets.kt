@@ -21,7 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +63,37 @@ import io.cttech.lighthouse.ui.components.trapFocus
 
 private val RowShape = RoundedCornerShape(12.dp)
 
+/**
+ * Settings' description strip: with a controller, the focused row's note shows once, in a fixed place at the
+ * bottom, instead of every row carrying its paragraph. Rows outside a strip (pop-ups, setup) and touch use keep
+ * their notes inline.
+ */
+internal class SettingHelp {
+    var text by mutableStateOf<String?>(null)
+        private set
+    private var owner: Any? = null
+
+    fun show(owner: Any, text: String?) { this.owner = owner; this.text = text }
+    fun clear(owner: Any) { if (this.owner === owner) { this.owner = null; text = null } }
+}
+
+internal val LocalSettingHelp = staticCompositionLocalOf<SettingHelp?> { null }
+
+/** True when this row's note should be drawn under it rather than in the help strip. */
+@Composable
+private fun notesInline(): Boolean =
+    LocalSettingHelp.current == null || LocalInputModeManager.current.inputMode == InputMode.Touch
+
+/** The strip itself: drawn by the Settings screen above its button hints. */
+@Composable
+internal fun SettingHelpStrip(help: SettingHelp, modifier: Modifier = Modifier) {
+    if (LocalInputModeManager.current.inputMode == InputMode.Touch) return
+    Box(modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.TopStart) {
+        // Already read with the focused row (its state), so TalkBack skips the strip.
+        help.text?.let { Text(it, color = Lh.colors.textMuted, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.clearAndSetSemantics {}) }
+    }
+}
+
 @Composable
 internal fun SectionTitle(title: String) {
     Spacer(Modifier.height(8.dp))
@@ -89,16 +126,25 @@ internal fun SettingRow(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val help = LocalSettingHelp.current
+    val inline = notesInline()
+    val owner = remember { Any() }
+    if (help != null) {
+        LaunchedEffect(focused, note) { if (focused) help.show(owner, note) else help.clear(owner) }
+        DisposableEffect(help) { onDispose { help.clear(owner) } }
+    }
     Column(
         modifier
             // One announcement (the clickable merges the row): label, value as the state ("Layout, Grid"), then the
             // note. The ◀ ▶ arrows aren't read.
             .semantics {
-                if (value != null) stateDescription = value
+                // The note is in the strip, not under the row: TalkBack still reads it with the row, after the value.
+                val state = listOfNotNull(value, note.takeIf { !inline })
+                if (state.isNotEmpty()) stateDescription = state.joinToString(". ")
                 if (selected) this.selected = true
             }
             .fillMaxWidth()
-            .background(if (focused) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f), RowShape)
+            .background(if (focused) Lh.colors.text.copy(alpha = 0.14f) else Lh.colors.text.copy(alpha = 0.05f), RowShape)
             .border(if (focused) 2.dp else 0.dp, if (focused) Lh.colors.focus else Color.Transparent, RowShape)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
@@ -115,18 +161,18 @@ internal fun SettingRow(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selected) Text("● ", color = Color.White, fontSize = 16.sp, modifier = Modifier.clearAndSetSemantics {})
-            Text(label, color = if (enabled) Color.White else Lh.colors.textMuted, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (selected) Text("● ", color = Lh.colors.text, fontSize = 16.sp, modifier = Modifier.clearAndSetSemantics {})
+            Text(label, color = if (enabled) Lh.colors.text else Lh.colors.textMuted, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (value != null) {
                 val arrows = onLeft != null || onRight != null
                 Text(
                     if (arrows && focused) "◀  $value  ▶" else value,
-                    color = if (focused) Color.White else Lh.colors.textMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    color = if (focused) Lh.colors.text else Lh.colors.textMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
             }
         }
-        note?.let { Note(it) }
+        if (inline) note?.let { Note(it) }
     }
 }
 
@@ -166,6 +212,7 @@ internal fun <T> OptionPicker(
 ) {
     val first = remember { FocusRequester() }
     BackHandler(onBack = onClose)
+    CompositionLocalProvider(LocalSettingHelp provides null) {
     Box(
         Modifier
             .fillMaxSize()
@@ -185,7 +232,7 @@ internal fun <T> OptionPicker(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Text(title, color = Lh.colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             val focusIndex = options.indexOf(selected).coerceAtLeast(0)
             options.forEachIndexed { i, o ->
                 SettingRow(
@@ -196,6 +243,7 @@ internal fun <T> OptionPicker(
                 ) { onPick(o) }
             }
         }
+    }
     }
     FocusOnAppear(first, Unit)
 }

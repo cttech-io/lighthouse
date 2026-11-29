@@ -62,7 +62,7 @@ internal fun SteamGridDbKeySection(testKey: suspend (String) -> Boolean) {
     val scope = rememberCoroutineScope()
     var keyResult by remember(settings.steamGridDbKey) { mutableStateOf<String?>(null) }
     SectionTitle("SteamGridDB")
-    Text("API key", color = Color.White, fontSize = 16.sp)
+    Text("API key", color = Lh.colors.text, fontSize = 16.sp)
     val overlay = LocalOverlayHost.current
     val phoneButton = remember { FocusRequester() }
     ControllerTextField(
@@ -142,7 +142,7 @@ private fun KeyFromPhoneDialog(onKey: (String) -> Unit, onClose: () -> Unit) {
         ) {
             if (receiver != null) QrCode(receiver.url, Modifier.size(220.dp))
             Column(Modifier.widthIn(max = 380.dp).weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Send the key from your phone", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                Text("Send the key from your phone", color = Lh.colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 when {
                     started == null -> Note("Starting…")
                     receiver == null -> Note("Connect to Wi-Fi first: your phone sends the key over your own network.")

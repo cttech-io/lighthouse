@@ -82,7 +82,7 @@ To check a download, see [Verifying a release](SECURITY.md#verifying-a-release).
 
 Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro, and SteamGridDB with your own key). "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open.
 
-If Lighthouse crashes, it saves a crash report on the device and asks about it the next time it opens. Nothing is sent automatically: you can read the report, then send it yourself (a pre-filled GitHub issue, an email to lighthouse@cttech.io from your own email app, or the share sheet), or delete it. File paths under shared storage are removed from the report. The latest one stays in Settings → About until you delete it.
+If Lighthouse crashes, it saves a crash report on the device and asks about it the next time it opens. Nothing is sent automatically: you can read the report, then send it yourself (a pre-filled GitHub issue, an email to lighthouse@cttech.io from your own email app, or the share sheet), or delete it. File paths under shared storage are removed from the report. The latest one stays in Settings → System → About until you delete it.
 
 Play time is optional and needs Android's **Usage access**. With it, Lighthouse looks only at the app a game was started in, between starting the game from Lighthouse and coming back, and keeps the hours on the device.
 
@@ -135,4 +135,4 @@ GPL-3.0-or-later. See [LICENSE](LICENSE).
 
 Lighthouse is an independent project, written from scratch. It isn't affiliated with, and contains no code or assets from, any other launcher. It doesn't include any games, BIOS files or emulators.
 
-Nintendo Switch, PlayStation 2, Game Boy Advance, Steam and other product names are trademarks of their owners. They're used only to describe compatibility; Lighthouse isn't affiliated with or endorsed by them. Bundled open-source libraries are listed in [NOTICE](NOTICE) and in the app (Settings → About).
+Nintendo Switch, PlayStation 2, Game Boy Advance, Steam and other product names are trademarks of their owners. They're used only to describe compatibility; Lighthouse isn't affiliated with or endorsed by them. Bundled open-source libraries are listed in [NOTICE](NOTICE) and in the app (Settings → System → About).

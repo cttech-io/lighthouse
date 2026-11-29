@@ -472,7 +472,7 @@ internal fun buildHomeRows(
         val items = c.keys.mapNotNull { byKey[it] }.sortedBy { io.cttech.lighthouse.library.TitleCleaner.sortKey(it.title) }
         c.sectionId to HomeRow(c.sectionId, c.name, items.map { HomeItem.GameItem(it) })
     }
-    // The user's order (Settings → Appearance → Home sections); the first one shown gets the large covers.
+    // The user's order (Settings → Home → Home sections); the first one shown gets the large covers.
     return order.filter { it !in hidden }.mapNotNull { rows[it] }.filter { it.items.isNotEmpty() }
         .mapIndexed { i, row -> if (i == 0 && row.id != "platforms") row.copy(hero = true) else row }
 }

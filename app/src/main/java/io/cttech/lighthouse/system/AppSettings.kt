@@ -212,6 +212,15 @@ class AppSettings(context: Context) {
         prefs.edit().putString(KEY_THEME, id).apply()
     }
 
+    /** Interface font: an [io.cttech.lighthouse.theme.LhFonts] id, or "theme" to use the theme's own (the default). */
+    var fontId by mutableStateOf(prefs.getString(KEY_FONT, io.cttech.lighthouse.theme.LhFonts.THEME).orEmpty())
+        private set
+
+    fun updateFont(id: String) {
+        fontId = id
+        prefs.edit().putString(KEY_FONT, id).apply()
+    }
+
     var cardSize by mutableStateOf(enumPref(KEY_CARD_SIZE, CardSize.Medium))
         private set
 
@@ -360,6 +369,7 @@ class AppSettings(context: Context) {
         const val KEY_COVER_OFFERED = "cover_offered"
         const val KEY_COVER_APPS = "cover_for_apps"
         const val KEY_THEME = "theme_id"
+        const val KEY_FONT = "font_id"
         const val KEY_TAB_ORDER = "tab_order"
         const val KEY_HIDDEN_TABS = "hidden_tabs"
         const val KEY_CORE_HINTS = "core_hints_shown"

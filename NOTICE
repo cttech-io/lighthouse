@@ -17,7 +17,18 @@ Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
 - OkHttp and Okio (Square, Inc.)  https://github.com/square/okhttp
 - ZXing (ZXing authors)  https://github.com/zxing/zxing
 
-The list is also shown in the app under Settings → About → Open-source licences.
+It also bundles these fonts, each under the SIL Open Font License, Version 1.1
+(https://openfontlicense.org), subset to Latin characters:
+
+- Inter (The Inter Project Authors)  https://github.com/rsms/inter
+- Nunito (The Nunito Project Authors)  https://github.com/googlefonts/nunito
+- Lexend (The Lexend Project Authors)  https://github.com/googlefonts/lexend
+- Space Grotesk (The Space Grotesk Project Authors)  https://github.com/floriankarsten/space-grotesk
+- Exo 2 (The Exo 2 Project Authors)  https://github.com/NDISCOVER/Exo-2.0
+- Rajdhani (Indian Type Foundry)  https://github.com/itfoundry/rajdhani
+- Pixelify Sans (The Pixelify Sans Project Authors)  https://github.com/eifetx/Pixelify-Sans
+
+The list is also shown in the app under Settings → System → About → Open-source licences.
 
 Lighthouse does not include any games, BIOS files, emulators or box art.
 Product and platform names (for example Nintendo Switch, PlayStation 2,

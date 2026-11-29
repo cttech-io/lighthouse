@@ -195,7 +195,7 @@ private fun AppMenu(app: DrawerApp, hidden: Boolean?, onOpen: () -> Unit, onSetH
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(app.label, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.semantics { heading() })
+            Text(app.label, color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.semantics { heading() })
             // Same full-width rows as the game menu.
             val row = Modifier.fillMaxWidth()
             PillButton("Open", row.focusRequester(first).onFocusChanged { if (it.isFocused) opened = true }, onClick = onOpen)
@@ -248,7 +248,7 @@ private fun AppTile(app: DrawerApp, modifier: Modifier, onMenu: () -> Unit, onOp
     Column(
         modifier
             .graphicsLayer { val s = if (focused) 1.06f else 1f; scaleX = s; scaleY = s }
-            .background(if (focused) Color.White.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(14.dp))
+            .background(if (focused) Lh.colors.text.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(14.dp))
             .border(if (focused) 2.dp else 0.dp, if (focused) Lh.colors.focus else Color.Transparent, RoundedCornerShape(14.dp))
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->

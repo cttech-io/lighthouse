@@ -1,0 +1,25 @@
+{
+  "id": "aurora",
+  "name": "Aurora",
+  "author": "Lighthouse",
+  "version": 1,
+  "font": "inter",
+  "colors": {
+    "background": "#030912",
+    "surface": "#0C1826",
+    "accent": "#2CFFC4",
+    "text": "#EAF6FF",
+    "textMuted": "#9FB8CC",
+    "focus": "#7DFFD9"
+  },
+  "cover": {
+    "cornerRadius": 14,
+    "focusScale": 1.06
+  },
+  "scrim": 0.1,
+  "platformTint": 0.18,
+  "backgrounds": {
+    "default": "platform.webp",
+    "home": "home.webp"
+  }
+}

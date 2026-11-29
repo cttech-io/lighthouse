@@ -151,7 +151,7 @@ fun CoverPicker(game: Game, vm: HomeViewModel, onSetUpKey: () -> Unit, onClose: 
             },
     ) {
         Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = HintBarHeight), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Choose cover: ${game.title}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.semantics { heading() })
+            Text("Choose cover: ${game.title}", color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.semantics { heading() })
             if (hasKey) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ControllerTextField(
                     value = query,
@@ -211,8 +211,8 @@ private fun GridChoice(grid: SteamGridDb.Grid, modifier: Modifier, label: String
             .aspectRatio(2f / 3f)
             .graphicsLayer { val s = if (focused) 1.08f else 1f; scaleX = s; scaleY = s }
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
+            .background(Lh.colors.text.copy(alpha = 0.06f))
+            .border(if (focused) 3.dp else 0.dp, if (focused) Lh.colors.text else Color.Transparent, RoundedCornerShape(8.dp))
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onPick(); true } else false }
             .clickable(onClick = onPick),
@@ -280,7 +280,7 @@ fun GameOptionsSheet(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(game.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.semantics { heading() })
+            Text(game.title, color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.semantics { heading() })
             game.subtitle?.let { Text(it, color = Lh.colors.textMuted, fontSize = 14.sp) }
             playedMs?.let { Text("Played ${io.cttech.lighthouse.system.PlayTime.format(it)}", color = Lh.colors.textMuted, fontSize = 14.sp) }
             // Full-width rows read as a menu (and keep a steady focus target); Hide/Remove sits apart at the bottom.
@@ -326,7 +326,7 @@ fun CoverOfferDialog(count: Int, hasKey: Boolean, onFind: () -> Unit, onAlways: 
             Modifier.popupWidth(520.dp).background(Lh.colors.surface, RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (count == 1) "1 game has no cover" else "$count games have no cover", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Text(if (count == 1) "1 game has no cover" else "$count games have no cover", color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             Text(
                 "None of your own images matched. Look for covers online?" +
                     if (hasKey) " (SteamGridDB, then libretro box art.)" else " (libretro box art; add a SteamGridDB key in Settings → Covers for more.)",

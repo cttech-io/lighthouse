@@ -67,9 +67,13 @@ import io.cttech.lighthouse.ui.components.HintBar
 import io.cttech.lighthouse.ui.components.trapFocus
 import io.cttech.lighthouse.ui.components.refocusWhenLost
 
+/**
+ * Seven sections, ordered by how often they're visited: how Lighthouse looks, what HOME shows, where games come
+ * from, how they run and look, then the device. About lives at the end of System.
+ */
 private enum class SettingsTab(val label: String) {
-    Library("Library"), Platforms("Platforms"), Emulators("Emulators"), Covers("Covers"),
-    Appearance("Appearance"), Controls("Controls"), System("System"), About("About"),
+    Appearance("Appearance"), Home("Home"), Library("Library"), Emulators("Emulators"), Covers("Covers"),
+    Controls("Controls"), System("System"),
 }
 
 /**
@@ -89,6 +93,7 @@ fun SettingsScreen(
     var tabIndex by remember { mutableIntStateOf((if (openOnCovers) SettingsTab.Covers else SettingsTab.Appearance).ordinal) }
     val tab = SettingsTab.entries[tabIndex]
     val overlay = remember { OverlayHost() }
+    val help = remember { SettingHelp() }
     val info by vm.settingsInfo.collectAsStateWithLifecycle()
     val library by vm.library.info.collectAsStateWithLifecycle()
     val themes by vm.themes.collectAsStateWithLifecycle()
@@ -121,7 +126,7 @@ fun SettingsScreen(
                     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = if (narrow) 12.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
                         // Small screens: the tabs need the room more than the title does.
                         if (!narrow) {
-                            Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                            Text("Settings", color = Lh.colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                             Spacer(Modifier.width(20.dp))
                         }
                         ButtonGlyph("L1", decorative = true)
@@ -131,14 +136,14 @@ fun SettingsScreen(
                         LazyRow(state = tabsState, userScrollEnabled = false, modifier = Modifier.weight(1f, fill = false).fadingEdges(tabsState, 32.dp)) {
                             itemsIndexed(SettingsTab.entries) { i, t ->
                                 val active = i == tabIndex
-                                val bg by animateColorAsState(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent, label = "settingsTabBg")
+                                val bg by animateColorAsState(if (active) Lh.colors.text.copy(alpha = 0.16f) else Color.Transparent, label = "settingsTabBg")
                                 Box(
                                     Modifier.clip(RoundedCornerShape(50)).background(bg)
                                         .pointerInput(i) { detectTapGestures { tabIndex = i } }
                                         .clearAndSetSemantics { contentDescription = t.label; role = Role.Tab; selected = active; onClick { tabIndex = i; true } }
                                         .padding(horizontal = 11.dp, vertical = 6.dp),
                                 ) {
-                                    Text(t.label.uppercase(), color = if (active) Color.White else Lh.colors.textMuted, fontSize = 13.sp,
+                                    Text(t.label.uppercase(), color = if (active) Lh.colors.text else Lh.colors.textMuted, fontSize = 13.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, letterSpacing = 0.5.sp, maxLines = 1)
                                 }
                             }
@@ -148,6 +153,7 @@ fun SettingsScreen(
                     }
                 }
                 key(tab) {
+                    CompositionLocalProvider(LocalSettingHelp provides help) {
                     val first = remember { FocusRequester() }
                     currentFirst[0] = first
                     val firstMod = Modifier.focusRequester(first)
@@ -158,22 +164,25 @@ fun SettingsScreen(
                         // Up to 760dp wide, centred; narrower screens keep a margin on both sides.
                         Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             when (tab) {
+                                SettingsTab.Appearance -> { ThemeSection(themes, firstMod); FontRow(); ShelfSection() }
+                                SettingsTab.Home -> {
+                                    HomeSectionsSection(collections, firstMod)
+                                    PlatformsSection(vm, library)
+                                    CollectionsSection(vm, collections)
+                                }
                                 SettingsTab.Library -> {
                                     StorageSection(vm, info.storageAccess, firstMod)
-                                    PlayTimeRow()
                                     FoldersSection(vm, library, info.storageAccess)
                                     LibraryAppsSection(vm, library, info.storageAccess)
-                                    CollectionsSection(vm, collections)
-                                    HiddenSection(hidden, onUnhide)
-                                    GameAppsSection(vm, library.apps)
+                                    SectionTitle("Games and apps")
+                                    HiddenRow(hidden, onUnhide)
+                                    GameAppsRow(vm, library.apps)
+                                    PlayTimeRow()
                                 }
-                                SettingsTab.Platforms -> PlatformsSection(vm, library, firstMod)
                                 SettingsTab.Emulators -> EmulatorsSection(vm, info.rootAvailable, firstMod)
                                 SettingsTab.Covers -> CoversSection(vm, firstMod)
-                                SettingsTab.Appearance -> { ThemeSection(themes, firstMod); ShelfSection(); HomeSectionsSection(collections) }
                                 SettingsTab.Controls -> ControlsSection(firstMod)
-                                SettingsTab.System -> SystemSection(vm, info, onRunSetup, firstMod)
-                                SettingsTab.About -> AboutSection(firstMod)
+                                SettingsTab.System -> { SystemSection(vm, info, onRunSetup, firstMod); AboutSection() }
                             }
                         }
                     }
@@ -185,6 +194,10 @@ fun SettingsScreen(
                         repeat(30) { withFrameNanos { }; if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect }
                         runCatching { first.requestFocus() } // the opener is gone (e.g. a removed folder)
                     }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.TopCenter) {
+                    SettingHelpStrip(help, Modifier.widthIn(max = 760.dp).padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 HintBar(
                     hints = listOf("L1 R1" to "Section", "B" to "Close", "A" to "Select"),

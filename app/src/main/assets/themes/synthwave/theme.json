@@ -3,6 +3,7 @@
   "name": "Synthwave",
   "author": "Lighthouse",
   "version": 1,
+  "font": "exo2",
   "colors": {
     "background": "#0B0221",
     "surface": "#1A0F2E",

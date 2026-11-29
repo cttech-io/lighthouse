@@ -1,0 +1,24 @@
+{
+  "id": "phosphor",
+  "name": "Phosphor",
+  "author": "Lighthouse",
+  "version": 1,
+  "font": "pixelify",
+  "colors": {
+    "background": "#010402",
+    "surface": "#07160C",
+    "accent": "#39FF7A",
+    "text": "#D8FFE2",
+    "textMuted": "#7FC596",
+    "focus": "#39FF7A"
+  },
+  "cover": {
+    "cornerRadius": 2,
+    "focusScale": 1.04
+  },
+  "scrim": 0.05,
+  "backgrounds": {
+    "default": "platform.webp",
+    "home": "home.webp"
+  }
+}

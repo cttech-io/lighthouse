@@ -56,7 +56,7 @@ import io.cttech.lighthouse.ui.components.trapFocus
 import kotlinx.coroutines.launch
 
 /**
- * A crash report, shown on the launch after a crash and from Settings → About. Nothing is sent from here:
+ * A crash report, shown on the launch after a crash and from Settings → System → About. Nothing is sent from here:
  * each button hands the report to something the person controls (browser, email app, share sheet) and they
  * send it from there, after seeing it. B closes and keeps the report; Delete removes it.
  */
@@ -82,7 +82,7 @@ fun CrashReportDialog(report: CrashReports.Report, afterCrash: Boolean, onDelete
             Modifier.popupWidth(760.dp).background(Lh.colors.surface, RoundedCornerShape(18.dp)).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (afterCrash) "Lighthouse closed unexpectedly" else "Last crash report", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Text(if (afterCrash) "Lighthouse closed unexpectedly" else "Last crash report", color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             Text(
                 "This report was saved on this device and hasn't been sent anywhere. To help fix it, send it one of these ways; " +
                     "you'll see it again before it goes. Report on GitHub needs a GitHub account" +
@@ -95,7 +95,7 @@ fun CrashReportDialog(report: CrashReports.Report, afterCrash: Boolean, onDelete
                     .fillMaxWidth()
                     .heightIn(max = 220.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .border(2.dp, if (textFocused) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
+                    .border(2.dp, if (textFocused) Lh.colors.text else Color.Transparent, RoundedCornerShape(10.dp))
                     .focusRequester(text)
                     .focusProperties { down = firstButton } // not whichever button happens to be nearest
                     .onFocusChanged { textFocused = it.isFocused }
@@ -113,7 +113,7 @@ fun CrashReportDialog(report: CrashReports.Report, afterCrash: Boolean, onDelete
                     .verticalScroll(scroll)
                     .padding(12.dp),
             ) {
-                Text(report.text, color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
+                Text(report.text, color = Lh.colors.text, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Report on GitHub", Modifier.focusRequester(firstButton)) { open(context, Intent(Intent.ACTION_VIEW, Uri.parse(CrashReports.githubIssueUrl(report)))) }

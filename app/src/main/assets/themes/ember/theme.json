@@ -1,0 +1,25 @@
+{
+  "id": "ember",
+  "name": "Ember",
+  "author": "Lighthouse",
+  "version": 1,
+  "font": "spacegrotesk",
+  "colors": {
+    "background": "#0F0A08",
+    "surface": "#1C1310",
+    "accent": "#FF8A3D",
+    "text": "#FFF3E6",
+    "textMuted": "#D2B8A3",
+    "focus": "#FFC27A"
+  },
+  "cover": {
+    "cornerRadius": 8,
+    "focusScale": 1.06
+  },
+  "scrim": 0.1,
+  "platformTint": 0.12,
+  "backgrounds": {
+    "default": "platform.webp",
+    "home": "home.webp"
+  }
+}

@@ -88,7 +88,7 @@ fun ControllerTextField(
                 } else false
             }
             .clickable { editing = true }
-            .background(Color.White.copy(alpha = 0.08f), shape)
+            .background(Lh.colors.text.copy(alpha = 0.08f), shape)
             .border(if (highlighted) 2.dp else 0.dp, if (highlighted) Lh.colors.focus else Color.Transparent, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -97,7 +97,7 @@ fun ControllerTextField(
             onValueChange = onValueChange,
             singleLine = true,
             readOnly = !editing,
-            textStyle = TextStyle(color = Lh.colors.text, fontSize = 16.sp, fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default),
+            textStyle = TextStyle(color = Lh.colors.text, fontSize = 16.sp, fontFamily = if (monospace) FontFamily.Monospace else androidx.compose.material3.LocalTextStyle.current.fontFamily),
             cursorBrush = SolidColor(if (editing) Lh.colors.text else Color.Transparent),
             visualTransformation = if (secret && !editing) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(

@@ -88,7 +88,7 @@ fun CollectionsPicker(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Collections", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Text("Collections", color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             Text(game.title, color = Lh.colors.textMuted, fontSize = 14.sp, maxLines = 2)
             if (collections.isEmpty()) Text("No collections yet. Name your first one below.", color = Lh.colors.textMuted, fontSize = 15.sp)
             val row = Modifier.fillMaxWidth()

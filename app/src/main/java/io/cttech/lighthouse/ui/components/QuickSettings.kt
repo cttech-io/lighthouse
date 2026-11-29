@@ -200,7 +200,7 @@ private fun NetworkPanel(first: FocusRequester) {
     PanelTitle(if (sections) "Network" else "Wi-Fi")
     if (ethernet.connected) {
         PanelSubtitle("Ethernet")
-        StatusLine(ethernet.address?.let { "Connected · $it" } ?: "Connected", Color.White)
+        StatusLine(ethernet.address?.let { "Connected · $it" } ?: "Connected", Lh.colors.text)
     }
     if (sections) PanelSubtitle("Wi-Fi")
     WifiSection(first)
@@ -221,7 +221,7 @@ private fun WifiSection(first: FocusRequester) {
             wifi.name != null -> "Connected to ${wifi.name}"
             else -> "Connected"
         },
-        if (wifi.connected) Color.White else Lh.colors.textMuted,
+        if (wifi.connected) Lh.colors.text else Lh.colors.textMuted,
     )
     // Silent with root; otherwise Android 10+ only allows its own floating Wi-Fi panel to switch it.
     PillButton(if (wifi.enabled) "Turn Wi-Fi off" else "Turn Wi-Fi on", Modifier.focusRequester(first)) {
@@ -274,7 +274,7 @@ private fun TailscaleSection(ts: TailscaleState) {
             ts.connected -> "On" + (ts.address?.let { " · $it" } ?: "")
             else -> "Off"
         },
-        if (ts.connected) Color.White else Lh.colors.textMuted,
+        if (ts.connected) Lh.colors.text else Lh.colors.textMuted,
     )
     if (noResponse) StatusLine("Tailscale didn't respond. Open it to sign in or allow its VPN; it may also have shown a notification.")
     PillButton(if (ts.connected) "Turn Tailscale off" else "Turn Tailscale on") {
@@ -308,7 +308,7 @@ private fun BluetoothPanel(first: FocusRequester, btEpoch: Int, onPermission: ()
     // Without root, "turn on" is Android's small confirmation dialog over Lighthouse (not the settings app).
     val requestEnable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     PanelTitle("Bluetooth")
-    StatusLine(if (bt.enabled) "On" else "Off", if (bt.enabled) Color.White else Lh.colors.textMuted)
+    StatusLine(if (bt.enabled) "On" else "Off", if (bt.enabled) Lh.colors.text else Lh.colors.textMuted)
     PillButton(if (bt.enabled) "Turn Bluetooth off" else "Turn Bluetooth on", Modifier.focusRequester(first)) {
         scope.launch {
             val turningOn = !bt.enabled
@@ -325,7 +325,7 @@ private fun BluetoothPanel(first: FocusRequester, btEpoch: Int, onPermission: ()
         when {
             bt.connectedDevices == null -> PillButton("Show connected devices", onClick = onPermission)
             bt.connectedDevices.isEmpty() -> StatusLine("No devices connected")
-            else -> bt.connectedDevices.forEach { StatusLine("• $it", Color.White) }
+            else -> bt.connectedDevices.forEach { StatusLine("• $it", Lh.colors.text) }
         }
     }
     // Pairing new devices stays a system screen.
@@ -359,7 +359,7 @@ private fun BatteryPanel(first: FocusRequester) {
             b.charging -> b.chargeTimeRemainingMs?.let { "Charging · ${formatDuration(it)} to full" } ?: "Charging"
             else -> "On battery"
         },
-        Color.White,
+        Lh.colors.text,
     )
     StatusLine(listOfNotNull(b.temperatureC?.let { "Temperature %.0f °C".format(it) }, "Health ${b.health.lowercase()}").joinToString(" · "))
     // Silent with root; otherwise the system battery-saver screen (apps can't switch it).
@@ -394,7 +394,7 @@ private fun VolumeSlider(level: Int, max: Int, muted: Boolean, modifier: Modifie
         .focusable(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Media volume", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text("Media volume", color = Lh.colors.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Text(if (muted) "Muted" else "$level / $max", color = Lh.colors.textMuted, fontSize = 14.sp)
         }
         Spacer(Modifier.height(10.dp))
@@ -414,7 +414,7 @@ private fun VolumeSlider(level: Int, max: Int, muted: Boolean, modifier: Modifie
             contentAlignment = Alignment.CenterStart,
         ) {
             val track = if (focused) 10.dp else 8.dp
-            Box(Modifier.fillMaxWidth().height(track).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)))
+            Box(Modifier.fillMaxWidth().height(track).clip(RoundedCornerShape(50)).background(Lh.colors.text.copy(alpha = 0.14f)))
             Box(Modifier.fillMaxWidth(frac).height(track).clip(RoundedCornerShape(50)).background(if (focused) Color.White else Lh.colors.accent))
             val thumb = 22.dp
             Box(
@@ -433,10 +433,10 @@ private fun VolumeSlider(level: Int, max: Int, muted: Boolean, modifier: Modifie
 }
 
 @Composable
-private fun PanelTitle(text: String) = Text(text, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+private fun PanelTitle(text: String) = Text(text, color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
 
 @Composable
-private fun PanelSubtitle(text: String) = Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
+private fun PanelSubtitle(text: String) = Text(text, color = Lh.colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
 
 @Composable
 private fun StatusLine(text: String, color: Color = Lh.colors.textMuted) = Text(text, color = color, fontSize = 15.sp, lineHeight = 20.sp)
