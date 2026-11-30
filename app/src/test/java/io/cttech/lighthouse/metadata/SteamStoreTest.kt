@@ -47,3 +47,15 @@ class SteamStoreTest {
         assertNull(SteamStore.parseDetails("""{"5":{"success":false}}""", 5))
     }
 }
+
+class AbbreviationsTest {
+    @Test fun spellsOutShortNames() {
+        assertEquals("Red Dead Redemption", Abbreviations.expand("RDR"))
+        assertEquals("Red Dead Redemption 2", Abbreviations.expand("RDR 2"))
+        assertEquals("Grand Theft Auto: San Andreas", Abbreviations.expand("GTA SA"))
+        assertEquals("Grand Theft Auto San Andreas", Abbreviations.expand("GTA San Andreas"))
+        assertEquals("The Legend of Zelda: Breath of the Wild", Abbreviations.expand("BotW"))
+        assertEquals("Celeste", Abbreviations.expand("Celeste"))
+        assertEquals("Codename Panzers", Abbreviations.expand("Codename Panzers")) // only whole words
+    }
+}

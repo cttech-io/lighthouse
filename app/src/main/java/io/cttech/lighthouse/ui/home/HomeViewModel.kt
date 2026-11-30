@@ -207,6 +207,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun gameInfoReady(game: Game) = gameInfo.isReady(game)
     fun gameInfoSizeMb(platformId: String) = gameInfo.downloadSizeMb(platformId)
     fun gameInfoNeedsDatabase(game: Game) = gameInfo.needsDatabase(game)
+    suspend fun gameInfoCanTopUp(game: Game) = gameInfo.canTopUp(game)
+    suspend fun gameInfoTypedName(game: Game) = gameInfo.typedName(game)
+    suspend fun lookUpGameAs(game: Game, name: String) = gameInfo.lookUpAs(game, name)
     suspend fun findGameInfo(game: Game) = gameInfo.find(game)
     suspend fun fetchGameInfo(game: Game, onProgress: (Float) -> Unit) = gameInfo.fetch(game, onProgress)
     val gameInfoAutomatic get() = settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic

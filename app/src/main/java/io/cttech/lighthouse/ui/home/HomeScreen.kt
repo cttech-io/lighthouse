@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.home
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.system.ButtonGlyphs
 import android.widget.Toast
@@ -465,6 +468,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 onDismiss = vm::dismissAccessPrompt,
             )
         }
+        // Background uninstalls (app drawer): over the drawer and HOME alike, without blocking anything.
+        UninstallPill(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 52.dp))
         // Above the pop-ups' dimming so it stays readable; Settings and setup draw their own.
         if (!menuOpen && !setupOpen) HostedHintBar(
             hintHost,
@@ -715,4 +720,26 @@ private fun ThemeBackground(viewKey: String, tint: () -> Color) {
         })
     }
     if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = theme.scrim)))
+}
+
+/** "Uninstalling Big Game…" while an uninstall started from the app drawer runs in the background. */
+@Composable
+private fun UninstallPill(modifier: Modifier) {
+    val running by io.cttech.lighthouse.system.Uninstaller.running.collectAsStateWithLifecycle()
+    val job = running.lastOrNull() ?: return
+    Row(
+        modifier
+            .background(Lh.colors.surface.copy(alpha = 0.95f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .then(Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = Lh.colors.text, strokeWidth = 2.dp)
+        Spacer(Modifier.width(10.dp))
+        val more = running.size - 1
+        Text(
+            "Uninstalling ${job.label}…" + if (more > 0) " (+$more)" else "",
+            color = Lh.colors.text, fontSize = 14.sp,
+        )
+    }
 }

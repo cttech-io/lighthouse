@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Play time: Usage access, granted by the user in Android settings. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
-    <!-- Cover art only (SteamGridDB, libretro thumbnails), and only when the user asks. No analytics. -->
+    <!-- Cover art and game info (SteamGridDB, libretro, Steam store, Wikipedia), only when the user asks or turns it on. No analytics. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Quick settings: read-only Wi-Fi/network state, Bluetooth device list (asked at runtime). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -49,6 +49,9 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Lighthouse">
+        <!-- Hears how a background uninstall from the app drawer ended (system/Uninstaller). -->
+        <receiver android:name=".system.UninstallReceiver" android:exported="false" />
+
 
         <activity
             android:name=".MainActivity"

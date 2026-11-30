@@ -37,6 +37,9 @@ class GameInfoStore(
 ) {
     private val dir = File(context.filesDir, "gameinfo")
     private val onlineFile = File(dir, "online.tsv")
+    /** Names the user typed for games found under the wrong name or not at all ("RDR" -> "Red Dead Redemption"). */
+    private val namesFile = File(dir, "names.tsv")
+    private var names: MutableMap<String, String>? = null
     /** Game key -> what Steam or Wikipedia said, or null for "looked, not found". Loaded on first use. */
     private var online: MutableMap<String, GameInfo?>? = null
     private val lock = Mutex()
@@ -67,7 +70,8 @@ class GameInfoStore(
     /** Gets what [find] needs: the platform's database, then (if it doesn't know the game) Steam and/or Wikipedia. */
     suspend fun fetch(game: Game, onProgress: (Float) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         if (needsDatabase(game) && !download(game.platformId, onProgress)) return@withContext false
-        if (sourceFor(game) == InfoSource.Libretro && fromLibretro(game) != null) return@withContext true
+        val lib = if (sourceFor(game) == InfoSource.Libretro) fromLibretro(game) else null
+        if (lib != null && !needsFullDescription(game, lib)) return@withContext true
         fetchOnline(game)
     }
 
@@ -80,7 +84,7 @@ class GameInfoStore(
         games.filter { sourceFor(it) == InfoSource.Libretro }.map { it.platformId }.distinct()
             .filterNot(::isDownloaded).forEach { download(it) }
         for (g in games) {
-            if (!g.isGame || isReady(g)) continue
+            if (!g.isGame || (isReady(g) && !canTopUp(g))) continue
             if (!fetchOnline(g)) break // offline: try again after the next scan
             kotlinx.coroutines.delay(500)
         }
@@ -94,7 +98,50 @@ class GameInfoStore(
                 GZIPInputStream(file(game.platformId).inputStream()).bufferedReader().use(GameInfoIndex::read)
             }.onFailure { Log.w(TAG, "read ${game.platformId} failed", it) }.getOrNull()?.also { cache[game.platformId] = it }
         } ?: return null
-        return index.find(game.path?.let { File(it).name }, game.title)
+        val typed = nameEntries()[game.key]
+        return if (typed != null) index.find(null, typed) else index.find(game.path?.let { File(it).name }, game.title)
+    }
+
+    /** The libretro entry's description is missing or cut short ("…exploration...") and Wikipedia hasn't been asked. */
+    private suspend fun needsFullDescription(game: Game, lib: GameInfo): Boolean =
+        (lib.description == null || lib.description.isTruncated()) && !onlineEntries().containsKey(game.key)
+
+    /** True when the details page should offer (or, automatically, fetch) a fuller description from Wikipedia. */
+    suspend fun canTopUp(game: Game): Boolean = fromLibretro(game)?.let { needsFullDescription(game, it) } ?: false
+
+    private suspend fun nameEntries(): MutableMap<String, String> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            names ?: HashMap<String, String>().also { map ->
+                runCatching {
+                    if (namesFile.isFile) namesFile.forEachLine { line ->
+                        val parts = line.split('\t', limit = 2)
+                        if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotBlank()) map[parts[0]] = parts[1]
+                    }
+                }
+                names = map
+            }
+        }
+    }
+
+    /** The name the user typed for this game, if any. */
+    suspend fun typedName(game: Game): String? = nameEntries()[game.key]
+
+    /**
+     * "Search by name" on the details page: remembers [name] for the game (blank forgets it), drops what was
+     * found before, and looks it up again under that name. False only when offline.
+     */
+    suspend fun lookUpAs(game: Game, name: String): Boolean = withContext(Dispatchers.IO) {
+        val map = nameEntries()
+        val online = onlineEntries()
+        lock.withLock {
+            if (name.isBlank()) map.remove(game.key) else map[game.key] = name.trim()
+            online.remove(game.key)
+            runCatching {
+                dir.mkdirs()
+                namesFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v.replace('\t', ' ').replace('\n', ' ')); w.write("\n") } }
+            }
+        }
+        fetch(game)
     }
 
     private suspend fun onlineEntries(): MutableMap<String, GameInfo?> = withContext(Dispatchers.IO) {
@@ -114,12 +161,16 @@ class GameInfoStore(
     /** Steam (for its kinds of game), then Wikipedia. False only when offline; "not found" is remembered. */
     private suspend fun fetchOnline(game: Game): Boolean = withContext(Dispatchers.IO) {
         if (!reachable()) return@withContext false
+        val typed = nameEntries()[game.key]
+        // The typed name alone; else the name with abbreviations spelled out ("RDR"), then as it is.
+        val names = if (typed != null) listOf(typed) else listOf(Abbreviations.expand(game.title), game.title).distinct()
         var info: GameInfo? = null
         if (sourceFor(game) == InfoSource.Steam) {
-            val appId = steamAppId(game) ?: SteamStore.searchTerm(game.title).let { term -> SteamStore.pick(term, steam.search(term))?.appId }
+            val appId = steamAppId(game).takeIf { typed == null }
+                ?: names.firstNotNullOfOrNull { n -> SteamStore.searchTerm(n).let { term -> SteamStore.pick(term, steam.search(term))?.appId } }
             info = appId?.let(steam::details)
         }
-        if (info == null) info = wikipedia.find(game.title, game.platformId)
+        if (info == null) info = names.firstNotNullOfOrNull { wikipedia.find(it, game.platformId) }
         val map = onlineEntries()
         lock.withLock {
             map[game.key] = info
@@ -189,7 +240,15 @@ class GameInfoStore(
 
     /** The game's entry, or null (not fetched yet, or not found anywhere). */
     suspend fun find(game: Game): GameInfo? = withContext(Dispatchers.IO) {
-        fromLibretro(game) ?: onlineEntries()[game.key]
+        val lib = fromLibretro(game)
+        val online = onlineEntries()[game.key]
+        when {
+            lib == null -> online
+            // Wikipedia's article intro in place of libretro's missing or cut-short description.
+            online?.description != null && (lib.description == null || lib.description.isTruncated()) ->
+                lib.copy(description = online.description, source = "${GameInfo.SOURCE_LIBRETRO},${online.source}").fillFrom(online)
+            else -> lib
+        }
     }
 
     suspend fun delete(platformId: String) = withContext(Dispatchers.IO) {
@@ -198,7 +257,7 @@ class GameInfoStore(
     }
 
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
-        lock.withLock { cache.clear(); online = null }
+        lock.withLock { cache.clear(); online = null; names = null }
         dir.listFiles()?.forEach { it.delete() }
     }
 
@@ -279,3 +338,6 @@ class GameInfoStore(
             "https://raw.githubusercontent.com/libretro/libretro-database/master/rdb/${URLEncoder.encode(system, "UTF-8").replace("+", "%20")}.rdb"
     }
 }
+
+/** Ends in "..." or "…": the source cut it short. */
+internal fun String.isTruncated() = trimEnd().let { it.endsWith("...") || it.endsWith("…") }

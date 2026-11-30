@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,7 +99,9 @@ fun AppDrawer(hiddenState: (String) -> Boolean?, onSetHidden: (String, Boolean) 
     // Reloaded when we come back (e.g. from the uninstall dialog), so a removed app leaves the grid.
     var reload by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { reload++; onPauseOrDispose {} }
-    val apps by produceState(emptyList<DrawerApp>(), reload) { value = withContext(Dispatchers.IO) { loadApps(context) } }
+    // ...and when a background uninstall finishes, which can be well after coming back.
+    val uninstalled by io.cttech.lighthouse.system.Uninstaller.finished.collectAsState()
+    val apps by produceState(emptyList<DrawerApp>(), reload, uninstalled) { value = withContext(Dispatchers.IO) { loadApps(context) } }
     var menuFor by remember { mutableStateOf<DrawerApp?>(null) }
     var lastKey by remember { mutableStateOf<String?>(null) }
     val returnFocus = remember { FocusRequester() }
@@ -205,10 +208,8 @@ private fun AppMenu(app: DrawerApp, hidden: Boolean?, onOpen: () -> Unit, onSetH
                 runCatching { context.startActivity(intent) }
                 onClose()
             }
-            if (canUninstall) PillButton("Uninstall", row) { // Android asks to confirm
-                val intent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.packageName, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }
+            if (canUninstall) PillButton("Uninstall", row) { // Android asks to confirm, then it runs in the background
+                io.cttech.lighthouse.system.Uninstaller.start(context, app.packageName, app.label)
                 onClose()
             }
             if (hidden != null) PillButton(if (hidden) "Unhide in Lighthouse" else "Hide from Lighthouse", row) { onSetHidden(!hidden) }

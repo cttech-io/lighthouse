@@ -37,7 +37,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -116,8 +115,13 @@ internal fun GameDetailsPage(
 
     val source = remember(game.key, game.isGame) { vm.gameInfoSource(game) }
     var needsDatabase by remember(game.key) { mutableStateOf(vm.gameInfoNeedsDatabase(game)) }
+    var canTopUp by remember(game.key) { mutableStateOf(false) }
+    var renaming by remember(game.key) { mutableStateOf(false) }
+    var typedName by remember(game.key) { mutableStateOf("") }
     suspend fun load() {
         needsDatabase = vm.gameInfoNeedsDatabase(game)
+        canTopUp = vm.gameInfoCanTopUp(game)
+        typedName = vm.gameInfoTypedName(game) ?: game.title
         info = when {
             !vm.gameInfoReady(game) -> InfoState.NotDownloaded
             else -> vm.findGameInfo(game)?.let { InfoState.Found(it) } ?: InfoState.NotFound
@@ -132,7 +136,14 @@ internal fun GameDetailsPage(
         lastPlayed = vm.lastPlayed(game.key)
         load()
         // Automatic game info: no button to press.
-        if (info == InfoState.NotDownloaded && vm.gameInfoAutomatic) fetch()
+        if ((info == InfoState.NotDownloaded || canTopUp) && vm.gameInfoAutomatic) fetch()
+    }
+    fun lookUpAs(name: String) {
+        renaming = false
+        scope.launch {
+            info = InfoState.Downloading(-1f)
+            if (vm.lookUpGameAs(game, name)) load() else info = InfoState.DownloadFailed
+        }
     }
     fun download() { scope.launch { fetch() } }
 
@@ -146,8 +157,9 @@ internal fun GameDetailsPage(
             .background(Lh.colors.background)
             .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), endY = 600f))
             .clickable(indication = null, interactionSource = null) {} // taps don't reach the page behind
-            .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            // After the children: B while typing a name only closes the keyboard (the text field takes it first).
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
                     Key.ButtonB, Key.Escape, Key.Back -> { onClose(); true }
                     Key.ButtonX -> { onToggleFavourite(); true }
@@ -178,7 +190,7 @@ internal fun GameDetailsPage(
             Column(Modifier.weight(1f)) {
                 val found = (info as? InfoState.Found)?.info
                 Text(
-                    game.title, color = Lh.colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp,
+                    found?.let(::displayTitle) ?: game.title, color = Lh.colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
                 val line = listOfNotNull(platform?.tabLabel, found?.year?.toString() ?: game.year?.toString(), found?.genre).joinToString(" · ")
@@ -193,7 +205,27 @@ internal fun GameDetailsPage(
                                 onClick = ::download,
                             )
                         InfoState.DownloadFailed -> PillButton("Try again", onClick = ::download)
+                        InfoState.NotFound -> PillButton("Search by name") { renaming = true }
+                        is InfoState.Found -> {
+                            if (canTopUp && !vm.gameInfoAutomatic) PillButton("Full description", onClick = ::download)
+                            PillButton("Wrong game?") { renaming = true }
+                        }
                         else -> Unit
+                    }
+                }
+                if (renaming) {
+                    var name by remember { mutableStateOf(typedName) }
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        io.cttech.lighthouse.ui.components.ControllerTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            placeholder = "The game's full name",
+                            modifier = Modifier.weight(1f),
+                            editRequest = 1,
+                            onSubmit = { if (name.isNotBlank()) lookUpAs(name) },
+                        )
+                        PillButton("Search") { if (name.isNotBlank()) lookUpAs(name) }
+                        PillButton("Cancel") { renaming = false }
                     }
                 }
                 Facts(
@@ -204,7 +236,8 @@ internal fun GameDetailsPage(
                         found?.playersText?.let { add("Players" to it) }
                         found?.franchise?.let { add("Series" to it) }
                         emulator?.let { add("Opens in" to it) }
-                        add("Play time" to (playedMs?.let(PlayTime::format) ?: "None yet"))
+                        // Played from Lighthouse but no time: Usage access is off (Settings → Library → Play time).
+                        add("Play time" to (playedMs?.let(PlayTime::format) ?: if (lastPlayed != null) "Not measured" else "None yet"))
                         lastPlayed?.let { add("Last played" to date(it)) }
                     },
                 )
@@ -216,7 +249,7 @@ internal fun GameDetailsPage(
                                 "It's downloaded once for all your ${platform?.tabLabel ?: ""} games, then works offline."
                             source == InfoSource.Steam -> "Genre, release date, developer and a description from the game's Steam store page " +
                                 "(or Wikipedia), looked up by its name."
-                            source == InfoSource.Libretro -> "The libretro database has nothing on this game, so it's looked up on Wikipedia by its name."
+                            source == InfoSource.Libretro -> "The libretro database has nothing on this game, so it's looked up on Wikipedia by its name. Search by name to try its full title."
                             else -> "Genre, release date, developer and a description from Wikipedia, looked up by its name."
                         },
                     )
@@ -226,8 +259,8 @@ internal fun GameDetailsPage(
                     InfoState.DownloadFailed -> Muted("Couldn't get the game info. Check that Lighthouse is online.")
                     InfoState.NotFound -> Muted(
                         when (source) {
-                            InfoSource.Libretro -> "Not in the libretro database or on Wikipedia under this name. A No-Intro or Redump file name, or the game's full title, helps."
-                            InfoSource.Steam -> "Couldn't find this game on Steam or Wikipedia by its name."
+                            InfoSource.Libretro -> "Not in the libretro database or on Wikipedia under this name. A No-Intro or Redump file name, or the game's full title, helps. Search by name to try it."
+                            InfoSource.Steam -> "Couldn't find this game on Steam or Wikipedia by its name. Search by name to try its full title."
                             InfoSource.Wikipedia -> "Couldn't find this game on Wikipedia by its name."
                         },
                     )
@@ -237,7 +270,8 @@ internal fun GameDetailsPage(
                             when (s.info.source) {
                                 GameInfo.SOURCE_STEAM -> "Game info: Steam store"
                                 GameInfo.SOURCE_WIKIPEDIA -> "Game info: Wikipedia (CC BY-SA 4.0) and Wikidata"
-                                else -> "Game info: libretro database (CC BY-SA 4.0)"
+                                GameInfo.SOURCE_LIBRETRO -> "Game info: libretro database (CC BY-SA 4.0)"
+                                else -> "Game info: libretro database, description from Wikipedia (both CC BY-SA 4.0)"
                             },
                             color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
                         )
@@ -309,3 +343,10 @@ private fun released(info: GameInfo): String? {
 
 private fun date(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** The game's proper name from wherever its info came from: "The Legend of Zelda: Breath of the Wild", not the file's. */
+private fun displayTitle(info: GameInfo): String = when (info.source) {
+    GameInfo.SOURCE_STEAM -> info.name
+    GameInfo.SOURCE_WIKIPEDIA -> info.name.replace(Regex("""\s*\([^)]*\)\s*$"""), "")
+    else -> io.cttech.lighthouse.library.TitleCleaner.clean("${info.name}.x")
+}
