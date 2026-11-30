@@ -1,0 +1,266 @@
+package io.cttech.lighthouse.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import io.cttech.lighthouse.library.PlatformCatalog
+import io.cttech.lighthouse.metadata.GameInfo
+import io.cttech.lighthouse.model.Game
+import io.cttech.lighthouse.system.PlayTime
+import io.cttech.lighthouse.theme.Lh
+import io.cttech.lighthouse.ui.components.CoverCard
+import io.cttech.lighthouse.ui.components.FocusOnAppear
+import io.cttech.lighthouse.ui.components.HintBarHeight
+import io.cttech.lighthouse.ui.components.PillButton
+import io.cttech.lighthouse.ui.components.ProvideHints
+import io.cttech.lighthouse.ui.components.trapFocus
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** Where the details page is with the game's libretro entry. */
+private sealed interface InfoState {
+    data object Loading : InfoState
+    /** No database for this kind of game (apps, PC streaming, Xbox 360). */
+    data object Unsupported : InfoState
+    /** The platform's database hasn't been downloaded yet. */
+    data object NotDownloaded : InfoState
+    data class Downloading(val progress: Float) : InfoState
+    data object DownloadFailed : InfoState
+    data object NotFound : InfoState
+    data class Found(val info: GameInfo) : InfoState
+}
+
+/**
+ * A game's details: cover, what the libretro database knows about it (genre, year, developer, players,
+ * description), play time and the emulator it opens in. A plays, X favourites, B goes back; ▼ reaches the
+ * description, which ▲ ▼ then scroll. Game info is downloaded per platform, only when the user presses Download.
+ */
+@Composable
+internal fun GameDetailsPage(
+    game: Game,
+    vm: HomeViewModel,
+    isFavourite: Boolean,
+    playedMs: Long?,
+    onPlay: () -> Unit,
+    onToggleFavourite: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val platform = PlatformCatalog.byId(game.platformId)
+    val accent = platform?.accent ?: Lh.colors.accent
+    val play = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    var info by remember(game.key) { mutableStateOf<InfoState>(InfoState.Loading) }
+    var lastPlayed by remember(game.key) { mutableStateOf<Long?>(null) }
+    val emulator = remember(game.key) { vm.emulatorName(game) }
+
+    suspend fun load() {
+        info = when {
+            !vm.gameInfoSupported(game) -> InfoState.Unsupported
+            !vm.gameInfoDownloaded(game.platformId) -> InfoState.NotDownloaded
+            else -> vm.findGameInfo(game)?.let { InfoState.Found(it) } ?: InfoState.NotFound
+        }
+    }
+    LaunchedEffect(game.key) { lastPlayed = vm.lastPlayed(game.key); load() }
+    fun download() {
+        scope.launch {
+            info = InfoState.Downloading(-1f)
+            val ok = vm.downloadGameInfo(game.platformId) { p -> info = InfoState.Downloading(p) }
+            if (ok) load() else info = InfoState.DownloadFailed
+        }
+    }
+
+    ProvideHints(listOf("B" to "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to "Select")) { b ->
+        when (b) { "B" -> onClose(); "X" -> onToggleFavourite() }
+    }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .trapFocus()
+            .background(Lh.colors.background)
+            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), endY = 600f))
+            .clickable(indication = null, interactionSource = null) {} // taps don't reach the page behind
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.ButtonB, Key.Escape, Key.Back -> { onClose(); true }
+                    Key.ButtonX -> { onToggleFavourite(); true }
+                    else -> false
+                }
+            },
+    ) {
+        val coverWidth = min(240.dp, (maxHeight - HintBarHeight - 48.dp) * (2f / 3f))
+        Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = HintBarHeight + 8.dp)) {
+            CoverCard(
+                game = game,
+                accent = accent,
+                isFavourite = isFavourite,
+                modifier = Modifier.width(coverWidth).focusProperties { canFocus = false },
+                onFocused = {},
+                onLaunch = onPlay,
+                onToggleFavourite = onToggleFavourite,
+            )
+            Spacer(Modifier.width(28.dp))
+            Column(Modifier.weight(1f)) {
+                val found = (info as? InfoState.Found)?.info
+                Text(
+                    game.title, color = Lh.colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                )
+                val line = listOfNotNull(platform?.tabLabel, found?.year?.toString() ?: game.year?.toString(), found?.genre).joinToString(" · ")
+                if (line.isNotEmpty()) Text(line, color = Lh.colors.textMuted, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PillButton("Play", Modifier.focusRequester(play), onClick = onPlay)
+                    PillButton(if (isFavourite) "★ Favourite" else "☆ Favourite", onClick = onToggleFavourite)
+                    when (info) {
+                        InfoState.NotDownloaded ->
+                            PillButton("Get game info (${vm.gameInfoSizeMb(game.platformId)} MB)", onClick = ::download)
+                        InfoState.DownloadFailed -> PillButton("Try again", onClick = ::download)
+                        else -> Unit
+                    }
+                }
+                Facts(
+                    buildList {
+                        found?.developer?.let { add("Developer" to it) }
+                        found?.publisher?.takeIf { it != found.developer }?.let { add("Publisher" to it) }
+                        found?.let(::released)?.let { add("Released" to it) }
+                        found?.playersText?.let { add("Players" to it) }
+                        found?.franchise?.let { add("Series" to it) }
+                        emulator?.let { add("Opens in" to it) }
+                        add("Play time" to (playedMs?.let(PlayTime::format) ?: "None yet"))
+                        lastPlayed?.let { add("Last played" to date(it)) }
+                    },
+                )
+                when (val s = info) {
+                    InfoState.Loading, InfoState.Unsupported -> Unit
+                    InfoState.NotDownloaded -> Muted(
+                        "Genre, year, developer and a description come from the libretro database. " +
+                            "It's downloaded once for all your ${platform?.tabLabel ?: ""} games, then works offline.",
+                    )
+                    is InfoState.Downloading -> Muted(
+                        if (s.progress < 0) "Downloading game info…" else "Downloading game info… ${(s.progress * 100).toInt()}%",
+                    )
+                    InfoState.DownloadFailed -> Muted("Couldn't download the game info. Check that Lighthouse is online.")
+                    InfoState.NotFound -> Muted("This game isn't in the libretro database (it matches by file name, so renamed ROMs may not be found).")
+                    is InfoState.Found -> {
+                        s.info.description?.let { Description(it, Modifier.weight(1f, fill = false)) }
+                        Text(
+                            "Game info: libretro database (CC BY-SA 4.0)",
+                            color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    FocusOnAppear(play, game.key)
+}
+
+@Composable
+private fun Facts(facts: List<Pair<String, String>>) {
+    if (facts.isEmpty()) return
+    // Two columns of label / value pairs.
+    val half = (facts.size + 1) / 2
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        listOf(facts.take(half), facts.drop(half)).forEach { column ->
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                column.forEach { (label, value) ->
+                    Row {
+                        Text(label, color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.width(96.dp))
+                        Text(value, color = Lh.colors.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Muted(text: String) =
+    Text(text, color = Lh.colors.textMuted, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 18.dp))
+
+/** The description: focusable so the D-pad can reach it, then ▲ ▼ scroll it (▲ at the top goes back to the buttons). */
+@Composable
+private fun Description(text: String, modifier: Modifier) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
+    Box(
+        modifier
+            .padding(top = 18.dp)
+            .fillMaxWidth()
+            .border(2.dp, if (focused) Lh.colors.focus.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (e.key) {
+                    Key.DirectionDown -> { if (scroll.value < scroll.maxValue) scope.launch { scroll.animateScrollBy(step) }; true }
+                    Key.DirectionUp -> if (scroll.value > 0) { scope.launch { scroll.animateScrollBy(-step) }; true } else false
+                    else -> false
+                }
+            }
+            .focusable()
+            .verticalScroll(scroll)
+            .padding(10.dp),
+    ) {
+        Text(text, color = Lh.colors.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 22.sp)
+    }
+}
+
+private fun released(info: GameInfo): String? {
+    val year = info.year ?: return null
+    val month = info.month ?: return year.toString()
+    return "${java.time.Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())} $year"
+}
+
+private fun date(ms: Long): String =
+    Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))

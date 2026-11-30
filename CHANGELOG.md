@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Game details.** In a game's options (Select), **Details** opens a page for the game: its cover, genre, release date, developer and publisher, how many can play, the series, and a description, alongside your play time, when you last played it and the emulator it opens in. A plays it, X favourites it, and ▼ reaches the description, which ▲ ▼ scroll. The game info comes from the [libretro database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0). Nothing is downloaded until you press **Get game info** on a details page; that fetches the database for the game's platform once (from 1 to 8 MB), and every game on that platform works offline from then on. Games are matched by their No-Intro or Redump file name, then by a disc serial in the file name, then by title. The database has descriptions for most PS1, PS2, GameCube, Wii and Switch games and genres and dates for most cartridge systems, but some well-known games have no entry yet. **Settings → Covers → Game info** shows what's downloaded and deletes it.
+
 ## 0.2.0 (2026-11-30)
 
 **New**

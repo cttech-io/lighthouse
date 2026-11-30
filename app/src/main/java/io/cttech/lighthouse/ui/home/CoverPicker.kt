@@ -242,6 +242,8 @@ fun GameOptionsSheet(
     /** Measured play time in ms; null when none has been measured. */
     playedMs: Long?,
     onPlay: () -> Unit,
+    /** Opens the details page. */
+    onDetails: () -> Unit,
     onToggleFavourite: () -> Unit,
     /** Picks the card up on HOME's Favourites row to move it; null hides the row (not there, or alone there). */
     onMoveInFavourites: (() -> Unit)?,
@@ -286,6 +288,7 @@ fun GameOptionsSheet(
             // Full-width rows read as a menu (and keep a steady focus target); Hide/Remove sits apart at the bottom.
             val row = Modifier.fillMaxWidth()
             PillButton("Play", row.focusRequester(first)) { onClose(); onPlay() }
+            PillButton("Details", row, onClick = onDetails)
             PillButton(if (isFavourite) "Remove from favourites" else "Add to favourites", row) { onToggleFavourite(); onClose() }
             onMoveInFavourites?.let { PillButton("Move in Favourites", row, onClick = it) }
             PillButton(

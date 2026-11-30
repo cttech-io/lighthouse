@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.io.File
+import kotlinx.coroutines.flow.first
 import java.util.Locale
 
 /** A game's emulator choice: the [installed] ones, the platform's ([platformDefault]) and the game's own ([chosen], if any). */
@@ -193,6 +194,32 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun openCoverPicker(game: Game) { _optionsFor.value = null; covers.openPicker(game) }
 
     fun removeCover(game: Game) { covers.removeCover(game); _optionsFor.value = null }
+
+    // --- Details page -------------------------------------------------------------------------------
+    private val gameInfo = (app as LighthouseApp).gameInfo
+    private val _detailsFor = MutableStateFlow<Game?>(null)
+    /** Game whose details page is open (from its game menu). */
+    val detailsFor: StateFlow<Game?> = _detailsFor
+    fun openDetails(game: Game) { _optionsFor.value = null; _detailsFor.value = game }
+    fun closeDetails() { _detailsFor.value = null }
+
+    /** ROMs on a platform the libretro database covers. */
+    fun gameInfoSupported(game: Game) = game.packageName == null && game.path != null && gameInfo.supports(game.platformId)
+    fun gameInfoDownloaded(platformId: String) = gameInfo.isDownloaded(platformId)
+    fun gameInfoSizeMb(platformId: String) = gameInfo.downloadSizeMb(platformId)
+    suspend fun findGameInfo(game: Game) = gameInfo.find(game)
+    suspend fun downloadGameInfo(platformId: String, onProgress: (Float) -> Unit) = gameInfo.download(platformId, onProgress)
+
+    /** Downloaded game info, for Settings → Covers. */
+    fun gameInfoDownloads() = gameInfo.downloaded()
+    suspend fun deleteGameInfo() = gameInfo.deleteAll()
+
+    /** The emulator the game opens in now (its own choice, else the platform's); null for apps and PC games. */
+    fun emulatorName(game: Game): String? = game.path?.takeIf { game.packageName == null }?.let { path ->
+        launcher.activeProfile(game.platformId, game.key, File(path).extension)?.first?.displayName
+    }
+
+    suspend fun lastPlayed(key: String): Long? = repo.plays.first().firstOrNull { it.gameKey == key }?.lastPlayedAt
 
     // --- Per-game emulator ----------------------------------------------------------------------------
     private val _emulatorFor = MutableStateFlow<Game?>(null)

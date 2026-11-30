@@ -18,6 +18,9 @@ class LighthouseApp : Application() {
 
     private val db by lazy { LighthouseDatabase.create(this) }
 
+    /** Game info for the details page (libretro database, downloaded per platform on request). */
+    val gameInfo by lazy { io.cttech.lighthouse.metadata.GameInfoStore(this) }
+
     val covers: CoverService by lazy { CoverService(this, db.library(), CoverStore(this), settings, cacheDir) }
 
     val repository: LibraryRepository by lazy {

@@ -457,6 +457,28 @@ internal fun CoversSection(vm: HomeViewModel, first: Modifier = Modifier, full: 
         SectionTitle("Fetch")
         SettingRow("Find missing covers", null, note = "Searches online for every game that has no cover yet.") { vm.covers.findMissing() }
         SettingRow("Re-download all covers", null, note = "Replaces downloaded covers. Your own images and covers you picked stay.") { vm.covers.redownloadAll() }
+        GameInfoRows(vm)
+    }
+}
+
+/** Game info downloaded from a details page (libretro database, one file per platform): what's there, and Delete. */
+@Composable
+private fun GameInfoRows(vm: HomeViewModel) {
+    val scope = rememberCoroutineScope()
+    var downloads by remember { mutableStateOf(vm.gameInfoDownloads()) }
+    var armed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
+    SectionTitle("Game info")
+    val names = downloads.joinToString { io.cttech.lighthouse.library.PlatformCatalog.byId(it.platformId)?.tabLabel ?: it.platformId }
+    val mb = downloads.sumOf { it.bytes } / (1024f * 1024f)
+    SettingRow(
+        if (armed) "Press A again to delete game info" else "Downloaded game info",
+        if (downloads.isEmpty()) "None" else "$names · ${"%.1f".format(mb)} MB",
+        enabled = downloads.isNotEmpty() || armed,
+        note = "Genre, year, developer and descriptions from the libretro database (CC BY-SA 4.0). A game's details page " +
+            "(Select → Details) downloads it once per platform. Press A twice to delete it; it can be downloaded again.",
+    ) {
+        if (!armed) armed = true else scope.launch { armed = false; vm.deleteGameInfo(); downloads = vm.gameInfoDownloads() }
     }
 }
 

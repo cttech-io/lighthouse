@@ -117,6 +117,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val pickerFor by vm.covers.pickerFor.collectAsStateWithLifecycle()
     val collectionsFor by vm.collectionsFor.collectAsStateWithLifecycle()
     val emulatorFor by vm.emulatorFor.collectAsStateWithLifecycle()
+    val detailsFor by vm.detailsFor.collectAsStateWithLifecycle()
     val movingFavourite by vm.movingFavourite.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) } // Settings page
     var settingsOnCovers by remember { mutableStateOf(false) }
@@ -137,7 +138,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
         }
     }
     val accessPrompt = state.showAccessPrompt && !setupOpen // setup asks for access itself
-    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || drawerOpen || searchOpen || setupOpen
+    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
     val showCoverOffer = coverOffer.isNotEmpty() && !busy
     val overlay = busy || showCoverOffer
 
@@ -153,6 +154,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             collectionsFor != null -> vm.closeCollections()
             emulatorFor != null -> vm.closeEmulatorPicker()
             optionsFor != null -> vm.closeOptions()
+            detailsFor != null -> vm.closeDetails()
             movingFavourite != null -> vm.finishMovingFavourite()
             drawerOpen -> drawerOpen = false
             launchIssue != null -> vm.dismissLaunchIssue()
@@ -176,6 +178,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             vm.covers.closePicker()
             vm.closeCollections()
             vm.closeEmulatorPicker()
+            vm.closeDetails()
             vm.finishMovingFavourite()
             vm.dismissLaunchIssue()
             refocusToken++
@@ -309,12 +312,26 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             }
         }
         val gameMenus: @Composable () -> Unit = {
+            detailsFor?.let { shown ->
+                // The library's copy, so a favourite or a new cover shows straight away.
+                val g = state.library.firstOrNull { it.key == shown.key } ?: shown
+                GameDetailsPage(
+                    game = g,
+                    vm = vm,
+                    isFavourite = g.key in state.favourites,
+                    playedMs = playTime[g.key],
+                    onPlay = { vm.launch(g) },
+                    onToggleFavourite = { vm.toggleFavourite(g) },
+                    onClose = { vm.closeDetails(); refocusToken++ },
+                )
+            }
             optionsFor?.let { g ->
                 GameOptionsSheet(
                     game = g,
                     isFavourite = g.key in state.favourites,
                     playedMs = playTime[g.key],
                     onPlay = { vm.launch(g) },
+                    onDetails = { vm.openDetails(g) },
                     onToggleFavourite = { vm.toggleFavourite(g) },
                     onMoveInFavourites = if (vm.canMoveFavourite(g)) ({ vm.startMovingFavourite(g); refocusToken++ }) else null,
                     collectionCount = state.collections.count { g.key in it.keys },
