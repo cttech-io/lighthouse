@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-11-30)
 
 **New**
 - **Five new themes.** **Aurora** (northern lights over a pine ridge), **Ember** (warm sparks on charcoal), **Phosphor** (a green-screen terminal), **Sakura Dusk** (blossom at twilight) and **OLED Black** (true black with no artwork, which saves battery on OLED screens). Themes now set the colour of all text, not just the background, and the theme cards in **Settings → Appearance** show a small preview of HOME in each theme's colours, cover shape and font.
