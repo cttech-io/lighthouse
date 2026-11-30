@@ -189,7 +189,7 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
                     LaunchedEffect(overlay.closedCount) {
                         if (overlay.closedCount == 0) return@LaunchedEffect
                         val target = overlay.returnTo ?: first
-                        repeat(30) { withFrameNanos { }; if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect }
+                        repeat(30) { withFrameNanos { }; if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
                         runCatching { first.requestFocus() }
                     }
                 }

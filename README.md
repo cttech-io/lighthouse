@@ -6,7 +6,7 @@ An open-source, controller-first game launcher for Android handhelds.
 
 Lighthouse puts your emulated games, Android games, PC games and streaming in one library. Each platform gets its own tab, switched with the shoulder buttons, and a console-style HOME page sits in front of them all. It's built to be driven entirely from a controller. It has **no analytics or tracking**, and needs **no root** (root unlocks a few optional extras).
 
-> **Status:** v0.1.7, early but usable. Developed and used daily as the Home app on an AYN Odin 2 Portal. It's also tested on emulators at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket 5 / Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
+> **Status:** v0.3.1. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
 
 ![HOME: favourites and recently added games](docs/screenshots/home.png)
 
@@ -37,6 +37,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 **Launching**
 - One button to play, using per-emulator launch profiles: **Eden**, **Eden Nightly** and **Lemon** (Switch), **Peanuts Native** (Switch `.nup` games), **DuckStation** (PS1), **ARMSX2** (PS2), **ARMSX3** (PS3), **PPSSPP** (PSP), **Xendroid+** (Xbox 360), **melonDS** (DS), **Azahar** (3DS), **Dolphin** (GameCube, Wii), **Flycast** (Dreamcast), **RetroArch** with PCSX ReARMed (PS1), mGBA (GBA/GBC), Mupen64Plus-Next (N64) and FCEUmm, Snes9x, Genesis Plus GX, Beetle PCE Fast and Stella (the 8- and 16-bit systems), **DroidDeck**, **GameNative**. You can choose the emulator per platform.
 - Clear fixes when something's missing: emulator not installed, no storage permission, RetroArch core not downloaded.
+- [Emulator support table](docs/EMULATORS.md): which emulator each system uses, and which launches have been confirmed on a device.
 - **Play time** per game (optional): how long the game was actually in front, so sleep and switching to other apps don't count. It needs Android's Usage access, which you allow in Settings → Library.
 
 **Covers**

@@ -617,16 +617,21 @@ private fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions
 @Composable
 internal fun RestoreFocus(requester: FocusRequester, overlayShowing: Boolean) {
     val token = LocalRefocusToken.current
+    val missed = remember { booleanArrayOf(false) }
     LaunchedEffect(requester, overlayShowing, token) {
+        missed[0] = false
         if (overlayShowing) return@LaunchedEffect
         // The target item may not be composed on the first frame (rows still loading, lazy lists measuring):
         // keep trying for a few frames instead of failing silently once.
         // requestFocus() throws until the requester's item is attached.
         repeat(30) {
             withFrameNanos { }
-            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
+        missed[0] = true
     }
+    // Android 11 / 12 in touch mode (a cold start): the first controller press ends it, then the shelf takes focus.
+    io.cttech.lighthouse.ui.components.RetryWhenTouchModeEnds(requester, missed, requester)
 }
 
 /** Bumped when focus must be re-claimed by the visible shelf (see the root's D-pad safety net). */

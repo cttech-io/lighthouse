@@ -1,13 +1,24 @@
 #!/bin/bash
-# Lighthouse compatibility driver for headless Android emulators (Linux + KVM).
+# Lighthouse compatibility driver for headless Android emulators: Linux + KVM (x86_64 images) or an
+# Apple Silicon Mac (arm64 images).
 #   compat.sh boot <api> <port>          create (once) and boot an emulator, install Lighthouse + test games
+#                                        (<api> as sdkmanager names it: 30, 33, 37.0…)
 #   compat.sh profile <port> <W> <H> <dpi>   switch the screen to a device profile and restart Lighthouse
 #   compat.sh keys <port> KEY...         press keys (KEYCODE_ names, short names allowed: A B START DOWN…)
 #   compat.sh shot <port> <name>         screenshot to ~/lighthouse-compat/shots/<name>.png
 #   compat.sh reset <port>               clear Lighthouse's data (back to first-run setup)
 #   compat.sh stop <port>
 set -e
-export ANDROID_HOME=$HOME/Android/Sdk
+if [ "$(uname)" = Darwin ]; then
+  export ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+  ABI=arm64-v8a; GPU=${GPU:-host}
+  # Homebrew's android-commandlinetools, and the JDK it needs.
+  PATH=/opt/homebrew/share/android-commandlinetools/cmdline-tools/latest/bin:$PATH
+  export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}
+else
+  export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk}
+  ABI=x86_64; GPU=${GPU:-swiftshader_indirect}
+fi
 PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
 W=$HOME/lighthouse-compat
 PKG=io.cttech.lighthouse.profile
@@ -23,9 +34,9 @@ start_home() {
 
 case $cmd in
 boot)
-  API=$1; PORT=$2; AVD=lh$API
+  API=$1; PORT=$2; AVD=lh${API%%.*}
   if ! avdmanager list avd -c | grep -qx "$AVD"; then
-    echo no | avdmanager create avd -n "$AVD" -k "system-images;android-$API;google_apis;x86_64" -d pixel_6 >/dev/null
+    echo no | avdmanager create avd -n "$AVD" -k "system-images;android-$API;google_apis;$ABI" -d pixel_6 >/dev/null
     cat >> "$HOME/.android/avd/$AVD.avd/config.ini" <<EOF
 hw.lcd.width=1920
 hw.lcd.height=1080
@@ -37,12 +48,14 @@ hw.ramSize=4096
 disk.dataPartition.size=6G
 EOF
   fi
-  nohup emulator -avd "$AVD" -port "$PORT" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+  nohup emulator -avd "$AVD" -port "$PORT" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" \
     >"$W/emulator-$API.log" 2>&1 &
-  adbs wait-for-device
+  ANDROID_SDK_ROOT=$ANDROID_HOME adbs wait-for-device
   until [ "$(adbs shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
   adbs shell settings put system user_rotation 1
   adbs shell settings put system accelerometer_rotation 0
+  # Android's one-time "Viewing full screen" tip swallows the first key press; mark it as seen.
+  adbs shell settings put secure immersive_mode_confirmations confirmed
   adbs install -r -g "$W/lighthouse.apk" >/dev/null
   adbs push "$W/Games" /sdcard/ >/dev/null
   adbs shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow

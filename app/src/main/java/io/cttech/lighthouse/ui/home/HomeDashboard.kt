@@ -206,7 +206,7 @@ private fun PlatformTile(item: HomeItem.PlatformItem, modifier: Modifier, onFocu
         Column {
             Text(item.platform.tabLabel, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(
-                if (item.platform.id == PlatformCatalog.ANDROID) "${item.count} apps" else "${item.count} ${if (item.count == 1) "game" else "games"}",
+                if (item.platform.id == PlatformCatalog.ANDROID) (if (item.count == 1) "1 app" else "${item.count} apps") else "${item.count} ${if (item.count == 1) "game" else "games"}",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 14.sp,
             )

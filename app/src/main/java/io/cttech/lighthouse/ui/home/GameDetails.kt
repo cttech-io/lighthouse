@@ -81,6 +81,7 @@ private sealed interface InfoState {
  * description), play time and the emulator it opens in. A plays, X favourites, B goes back; ▼ reaches the
  * description, which ▲ ▼ then scroll. Game info is downloaded per platform, only when the user presses Download.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun GameDetailsPage(
     game: Game,
@@ -106,7 +107,7 @@ internal fun GameDetailsPage(
         if (!active) { pickerWasOpen = true; return@LaunchedEffect }
         if (!pickerWasOpen) return@LaunchedEffect
         pickerWasOpen = false
-        repeat(30) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { cover.requestFocus() }.isSuccess) return@LaunchedEffect }
+        repeat(30) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { cover.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
     }
     val scope = rememberCoroutineScope()
     var info by remember(game.key) { mutableStateOf<InfoState>(InfoState.Loading) }
@@ -167,8 +168,11 @@ internal fun GameDetailsPage(
                 }
             },
     ) {
-        val coverWidth = min(240.dp, (maxHeight - HintBarHeight - 80.dp) * (2f / 3f))
-        Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = HintBarHeight + 8.dp)) {
+        // Small handhelds (4:3 at ~430dp wide, square ones): a smaller cover and title, facts in one column.
+        val compact = maxWidth < 600.dp
+        val coverWidth = min(min(240.dp, (maxHeight - HintBarHeight - 80.dp) * (2f / 3f)), maxWidth * if (compact) 0.3f else 0.4f)
+        val edge = if (compact) 16.dp else 32.dp
+        Row(Modifier.fillMaxSize().padding(start = edge, end = edge, top = if (compact) 12.dp else 24.dp, bottom = HintBarHeight + 8.dp)) {
             Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 CoverCard(
                     game = game,
@@ -186,16 +190,26 @@ internal fun GameDetailsPage(
                     modifier = Modifier.padding(top = 10.dp),
                 )
             }
-            Spacer(Modifier.width(28.dp))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(if (compact) 16.dp else 28.dp))
+            // Small screens: the whole side scrolls (the description's ▲ ▼ move it); big ones keep the
+            // description in its own scrolling box under fixed facts.
+            val pageScroll = rememberScrollState()
+            Column(Modifier.weight(1f).then(if (compact) Modifier.verticalScroll(pageScroll) else Modifier)) {
                 val found = (info as? InfoState.Found)?.info
                 Text(
-                    found?.let(::displayTitle) ?: game.title, color = Lh.colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp,
+                    found?.let(::displayTitle) ?: game.title, color = Lh.colors.text,
+                    fontSize = if (compact) 20.sp else 28.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 24.sp else 32.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
                 val line = listOfNotNull(platform?.tabLabel, found?.year?.toString() ?: game.year?.toString(), found?.genre).joinToString(" · ")
                 if (line.isNotEmpty()) Text(line, color = Lh.colors.textMuted, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Wraps: a Row squeezed the last button to nothing, its text then stood one letter per line and pushed
+                // everything below it off a small screen.
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.padding(top = if (compact) 10.dp else 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     PillButton("Play", Modifier.focusRequester(play), onClick = onPlay)
                     PillButton(if (isFavourite) "★ Favourite" else "☆ Favourite", onClick = onToggleFavourite)
                     when (info) {
@@ -229,7 +243,8 @@ internal fun GameDetailsPage(
                     }
                 }
                 Facts(
-                    buildList {
+                    columns = if (compact) 1 else 2,
+                    facts = buildList {
                         found?.developer?.let { add("Developer" to it) }
                         found?.publisher?.takeIf { it != found.developer }?.let { add("Publisher" to it) }
                         found?.let(::released)?.let { add("Released" to it) }
@@ -265,7 +280,10 @@ internal fun GameDetailsPage(
                         },
                     )
                     is InfoState.Found -> {
-                        s.info.description?.let { Description(it, Modifier.weight(1f, fill = false)) }
+                        s.info.description?.let {
+                            if (compact) Description(it, Modifier, scroll = pageScroll, ownScroll = false)
+                            else Description(it, Modifier.weight(1f, fill = false))
+                        }
                         Text(
                             when (s.info.source) {
                                 GameInfo.SOURCE_STEAM -> "Game info: Steam store"
@@ -284,12 +302,12 @@ internal fun GameDetailsPage(
 }
 
 @Composable
-internal fun Facts(facts: List<Pair<String, String>>) {
+internal fun Facts(facts: List<Pair<String, String>>, columns: Int = 2) {
     if (facts.isEmpty()) return
-    // Two columns of label / value pairs.
-    val half = (facts.size + 1) / 2
+    // One or two columns of label / value pairs.
+    val half = if (columns == 1) facts.size else (facts.size + 1) / 2
     Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        listOf(facts.take(half), facts.drop(half)).forEach { column ->
+        listOf(facts.take(half), facts.drop(half)).filter { it.isNotEmpty() }.forEach { column ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 column.forEach { (label, value) ->
                     Row {
@@ -308,8 +326,13 @@ private fun Muted(text: String) =
 
 /** The description: focusable so the D-pad can reach it, then ▲ ▼ scroll it (▲ at the top goes back to the buttons). */
 @Composable
-private fun Description(text: String, modifier: Modifier) {
-    val scroll = rememberScrollState()
+private fun Description(
+    text: String,
+    modifier: Modifier,
+    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
+    /** False when [scroll] belongs to the page around it (small screens), which then does the scrolling. */
+    ownScroll: Boolean = true,
+) {
     val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf(false) }
     val step = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
@@ -328,7 +351,7 @@ private fun Description(text: String, modifier: Modifier) {
                 }
             }
             .focusable()
-            .verticalScroll(scroll)
+            .then(if (ownScroll) Modifier.verticalScroll(scroll) else Modifier)
             .padding(10.dp),
     ) {
         Text(text, color = Lh.colors.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 22.sp)

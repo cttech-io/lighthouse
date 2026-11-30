@@ -501,7 +501,8 @@ internal fun buildHomeRows(
     fun games(keys: List<String>, limit: Int) = keys.mapNotNull { byKey[it] }.take(limit).map { HomeItem.GameItem(it) }
     val streaming = STREAMING_PACKAGES.mapNotNull { pkg -> byKey["${PlatformCatalog.ANDROID}|$pkg"] }.map { HomeItem.GameItem(it) }
     val platforms = tabs.mapIndexedNotNull { i, t ->
-        (t as? HomeTab.PlatformTab)?.let { HomeItem.PlatformItem(i, it.platform, byPlatform[it.platform.id].orEmpty().size) }
+        // The Android tab stays even when empty (its shelf explains why); its HOME tile ("0 apps") doesn't.
+        (t as? HomeTab.PlatformTab)?.let { HomeItem.PlatformItem(i, it.platform, byPlatform[it.platform.id].orEmpty().size) }?.takeIf { it.count > 0 }
     }
     val rows = mapOf(
         "favourites" to HomeRow("favourites", HOME_SECTION_TITLES.getValue("favourites"), games(favKeys, 30)),

@@ -191,7 +191,7 @@ fun SettingsScreen(
                     LaunchedEffect(overlay.closedCount) {
                         if (overlay.closedCount == 0) return@LaunchedEffect
                         val target = overlay.returnTo ?: first
-                        repeat(30) { withFrameNanos { }; if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect }
+                        repeat(30) { withFrameNanos { }; if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
                         runCatching { first.requestFocus() } // the opener is gone (e.g. a removed folder)
                     }
                     }

@@ -26,13 +26,20 @@ import androidx.compose.ui.platform.LocalInputModeManager
 @Composable
 fun FocusOnAppear(requester: FocusRequester, vararg keys: Any?) {
     val inputMode = LocalInputModeManager.current
+    // Set when every try failed: Android 11 and 12 start apps in touch mode, which an app can't leave by itself
+    // (requestInputMode only works from Android 13), and in touch mode buttons refuse focus. requestFocus() then
+    // returns false rather than throwing, so the controller did nothing at all until the screen was touched.
+    val missed = androidx.compose.runtime.remember { booleanArrayOf(false) }
     LaunchedEffect(*keys) {
+        missed[0] = false
         if (inputMode.inputMode == InputMode.Touch) inputMode.requestInputMode(InputMode.Keyboard)
         repeat(30) {
             withFrameNanos { }
-            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
+        missed[0] = true
     }
+    RetryWhenTouchModeEnds(requester, missed, *keys)
 }
 
 /**
@@ -60,7 +67,7 @@ fun androidx.compose.ui.Modifier.refocusWhenLost(fallback: () -> FocusRequester)
             withFrameNanos { }
             // Someone else (e.g. a closing pop-up returning focus to its opener) got there first: leave it.
             if (hasFocus[0]) return@LaunchedEffect
-            if (runCatching { fallback().requestFocus() }.isSuccess) return@LaunchedEffect
+            if (runCatching { fallback().requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
     // Coming back from another app (a game, Magisk, Android settings) can leave nothing focused without a
@@ -75,3 +82,22 @@ fun androidx.compose.ui.Modifier.refocusWhenLost(fallback: () -> FocusRequester)
  */
 fun androidx.compose.ui.Modifier.popupWidth(max: androidx.compose.ui.unit.Dp, margin: androidx.compose.ui.unit.Dp = 16.dp): androidx.compose.ui.Modifier =
     this.padding(horizontal = margin).widthIn(max = max).fillMaxWidth()
+
+/**
+ * Takes focus with [requester] the moment Android leaves touch mode (the first controller press does that), if
+ * [missed] says the earlier tries failed. On Android 11 and 12 an app starts in touch mode and can't leave it by
+ * itself, and buttons refuse focus until it does.
+ */
+@Composable
+fun RetryWhenTouchModeEnds(requester: FocusRequester, missed: BooleanArray, vararg keys: Any?) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view, *keys) {
+        val listener = android.view.ViewTreeObserver.OnTouchModeChangeListener { inTouchMode ->
+            if (!inTouchMode && missed[0]) {
+                view.post { if (runCatching { requester.requestFocus() }.getOrDefault(false)) missed[0] = false }
+            }
+        }
+        view.viewTreeObserver.addOnTouchModeChangeListener(listener)
+        onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(listener) }
+    }
+}

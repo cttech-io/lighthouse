@@ -104,11 +104,14 @@ internal fun ListDetailsShelf(
         infos = found
     }
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Small handhelds (4:3 at ~430dp wide, square ones): half the width for names, so they aren't cut to a word.
+    val compact = maxWidth < 600.dp
     Row(Modifier.fillMaxSize().padding(top = 4.dp)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxHeight().fillMaxWidth(0.4f).fadingEdges(listState, 32.dp, vertical = true),
-            contentPadding = PaddingValues(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxHeight().fillMaxWidth(if (compact) 0.5f else 0.4f).fadingEdges(listState, 32.dp, vertical = true),
+            contentPadding = PaddingValues(start = if (compact) 12.dp else 24.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(games, key = { _, g -> g.key }) { i, game ->
@@ -127,8 +130,10 @@ internal fun ListDetailsShelf(
         DetailsPane(
             current, actions, playTime[current.key], lastPlayed[current.key],
             info = infos[current.key], infoKnown = infos.containsKey(current.key),
+            compact = compact,
             modifier = Modifier.weight(1f).fillMaxHeight(),
         )
+    }
     }
     RestoreFocus(requester, refocus)
 }
@@ -180,9 +185,15 @@ private fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(width = 28.dp, height = 40.dp).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.35f))) {
-            game.coverPath?.let { path ->
+            val path = game.coverPath
+            if (path != null) {
                 val request = remember(path) { ImageRequest.Builder(context).data(File(path)).size(84, 120).build() }
                 AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else if (game.packageName != null) {
+                // Apps without a cover: their icon, as on the cards.
+                io.cttech.lighthouse.ui.components.rememberAppIcon(game.packageName)?.let {
+                    androidx.compose.foundation.Image(it, contentDescription = null, modifier = Modifier.align(Alignment.Center).size(24.dp))
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -209,13 +220,14 @@ private fun DetailsPane(
     /** The game's info; [infoKnown] false while the tab's info is still being read. */
     info: GameInfo?,
     infoKnown: Boolean,
+    compact: Boolean,
     modifier: Modifier,
 ) {
     val shown = info
     val platform = PlatformCatalog.byId(game.platformId)
-    BoxWithConstraints(modifier.padding(start = 16.dp, end = 32.dp, top = 8.dp, bottom = 16.dp)) {
+    BoxWithConstraints(modifier.padding(start = if (compact) 8.dp else 16.dp, end = if (compact) 12.dp else 32.dp, top = 8.dp, bottom = 16.dp)) {
         // At most half the pane's height tall, so the description has room below.
-        val coverWidth = min(min(200.dp, maxHeight * 0.5f * (2f / 3f)), maxWidth * 0.4f)
+        val coverWidth = min(min(200.dp, maxHeight * 0.5f * (2f / 3f)), maxWidth * if (compact) 0.34f else 0.4f)
         Column {
             Row {
                 CoverCard(
@@ -227,12 +239,12 @@ private fun DetailsPane(
                     onLaunch = { actions.onLaunch(game) },
                     onToggleFavourite = { actions.onToggleFavourite(game) },
                 )
-                Spacer(Modifier.width(20.dp))
+                Spacer(Modifier.width(if (compact) 10.dp else 20.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         shown?.let(::displayTitle) ?: game.title,
-                        color = Lh.colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        color = Lh.colors.text, fontSize = if (compact) 16.sp else 24.sp, fontWeight = FontWeight.Bold,
+                        lineHeight = if (compact) 20.sp else 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                     val line = listOfNotNull(platform?.tabLabel, shown?.year?.toString() ?: game.year?.toString(), shown?.genre).joinToString(" · ")
                     if (line.isNotEmpty()) Text(line, color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 2)
@@ -244,7 +256,7 @@ private fun DetailsPane(
                             lastPlayed?.let { add("Last played" to date(it)) }
                         }.forEach { (label, value) ->
                             Row {
-                                Text(label, color = Lh.colors.textMuted, fontSize = 13.sp, modifier = Modifier.width(88.dp))
+                                Text(label, color = Lh.colors.textMuted, fontSize = 13.sp, modifier = Modifier.width(if (compact) 64.dp else 88.dp))
                                 Text(value, color = Lh.colors.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

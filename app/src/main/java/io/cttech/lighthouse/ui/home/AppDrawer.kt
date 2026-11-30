@@ -136,7 +136,7 @@ fun AppDrawer(hiddenState: (String) -> Boolean?, onSetHidden: (String, Boolean) 
                     placeholder = "Search apps",
                     modifier = Modifier.widthIn(max = 420.dp).weight(1f, fill = false),
                 )
-                Text("${shown.size} apps", color = Lh.colors.textMuted, fontSize = 14.sp)
+                Text(if (shown.size == 1) "1 app" else "${shown.size} apps", color = Lh.colors.textMuted, fontSize = 14.sp)
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(8),

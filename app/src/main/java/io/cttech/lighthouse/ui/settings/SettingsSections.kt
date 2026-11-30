@@ -356,7 +356,7 @@ internal fun PlatformsSection(vm: HomeViewModel, info: LibraryInfo, first: Modif
                     onSubmit = { vm.library.renamePlatform(row.def.id, name) },
                 )
                 Text(
-                    (if (row.def.id == PlatformCatalog.ANDROID) "${row.count} apps" else "${row.count} games") + if (row.hidden) " · hidden" else "",
+                    (if (row.def.id == PlatformCatalog.ANDROID) (if (row.count == 1) "1 app" else "${row.count} apps") else (if (row.count == 1) "1 game" else "${row.count} games")) + if (row.hidden) " · hidden" else "",
                     color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.width(130.dp),
                 )
                 PillButton(if (row.hidden) "Show" else "Hide") { vm.library.setPlatformHidden(row.def.id, !row.hidden) }
