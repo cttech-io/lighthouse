@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-11-30)
 
 **New**
 - **Game details.** In a game's options (Select), **Details** opens a page for the game: its cover, genre, release date, developer and publisher, how many can play, the series, and a description, alongside your play time, when you last played it and the emulator it opens in. A plays it, X favourites it, and ▼ reaches the description, which ▲ ▼ scroll.
