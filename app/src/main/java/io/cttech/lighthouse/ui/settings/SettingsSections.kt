@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -464,10 +465,18 @@ internal fun CoversSection(vm: HomeViewModel, first: Modifier = Modifier, full: 
 @Composable
 internal fun ThemeSection(themes: List<LhTheme>, first: Modifier = Modifier) {
     val settings = LocalAppSettings.current
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(themes.size) { i ->
+    // The page focuses the current theme's card on open, but a LazyRow only composes the cards on screen: with the
+    // current theme off to the right (Synthwave, of nine), there was nothing to focus and the controller did nothing.
+    // Start the row at the current card (one card of context before it), and follow it if themes load later.
+    val currentIndex = themes.indexOfFirst { it.id == settings.themeId }.coerceAtLeast(0)
+    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex - 1).coerceAtLeast(0))
+    androidx.compose.runtime.LaunchedEffect(currentIndex, themes.size) {
+        if (rowState.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) rowState.scrollToItem((currentIndex - 1).coerceAtLeast(0))
+    }
+    LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(themes.size, key = { themes[it].id }) { i ->
             val t = themes[i]
-            val current = t.id == settings.themeId || (i == 0 && themes.none { it.id == settings.themeId })
+            val current = i == currentIndex
             ThemeCard(t, selected = t.id == settings.themeId, modifier = if (current) first else Modifier) { settings.updateTheme(t.id) }
         }
     }
