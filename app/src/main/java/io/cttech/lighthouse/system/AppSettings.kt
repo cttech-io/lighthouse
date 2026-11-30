@@ -19,6 +19,9 @@ enum class HomeButtonAction { TopLeft, LastPosition }
 /** Games that arrive without local artwork: ask before going online, fetch on its own, or leave them. */
 enum class CoverAutoMode { Ask, Always, Never }
 
+/** Game info for the details page: fetched only from its button, or automatically for the whole library. */
+enum class GameInfoMode { OnRequest, Automatic }
+
 /** Where the Wi-Fi network name comes from: Android's location route, root, either, or never shown. */
 enum class WifiNameSource { Auto, Location, Root, Off }
 
@@ -181,6 +184,14 @@ class AppSettings(context: Context) {
     fun updateCoverAuto(mode: CoverAutoMode) {
         coverAuto = mode
         prefs.edit().putString(KEY_COVER_AUTO, mode.name).apply()
+    }
+
+    var gameInfoMode by mutableStateOf(enumPref(KEY_GAME_INFO, GameInfoMode.OnRequest))
+        private set
+
+    fun updateGameInfoMode(mode: GameInfoMode) {
+        gameInfoMode = mode
+        prefs.edit().putString(KEY_GAME_INFO, mode.name).apply()
     }
 
     /** Whether installed Android apps are offered online covers too. Off by default: apps have their icons. */
@@ -366,6 +377,7 @@ class AppSettings(context: Context) {
         const val KEY_SETUP_STEP = "setup_step"
         const val KEY_SGDB = "steamgriddb_api_key"
         const val KEY_COVER_AUTO = "cover_auto"
+        const val KEY_GAME_INFO = "game_info_mode"
         const val KEY_COVER_OFFERED = "cover_offered"
         const val KEY_COVER_APPS = "cover_for_apps"
         const val KEY_THEME = "theme_id"

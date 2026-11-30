@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import io.cttech.lighthouse.library.PlatformCatalog
 import io.cttech.lighthouse.metadata.GameInfo
+import io.cttech.lighthouse.metadata.InfoSource
 import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.system.PlayTime
 import io.cttech.lighthouse.theme.Lh
@@ -69,9 +69,7 @@ import java.util.Locale
 /** Where the details page is with the game's libretro entry. */
 private sealed interface InfoState {
     data object Loading : InfoState
-    /** No database for this kind of game (apps, PC streaming, Xbox 360). */
-    data object Unsupported : InfoState
-    /** The platform's database hasn't been downloaded yet. */
+    /** Not fetched yet: the platform's database (ROMs), or the game's Steam / Wikipedia entry. */
     data object NotDownloaded : InfoState
     data class Downloading(val progress: Float) : InfoState
     data object DownloadFailed : InfoState
@@ -92,39 +90,59 @@ internal fun GameDetailsPage(
     playedMs: Long?,
     onPlay: () -> Unit,
     onToggleFavourite: () -> Unit,
+    /** A (or a tap) on the cover: the cover picker, which also removes a cover. */
+    onChangeCover: () -> Unit,
+    /** False while the cover picker is open over the page: it must be able to take focus. */
+    active: Boolean = true,
     onClose: () -> Unit,
 ) {
     val platform = PlatformCatalog.byId(game.platformId)
     val accent = platform?.accent ?: Lh.colors.accent
     val play = remember { FocusRequester() }
+    val cover = remember { FocusRequester() }
+    var coverFocused by remember { mutableStateOf(false) }
+    // Back from the cover picker: focus returns to the cover, where it was.
+    var pickerWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (!active) { pickerWasOpen = true; return@LaunchedEffect }
+        if (!pickerWasOpen) return@LaunchedEffect
+        pickerWasOpen = false
+        repeat(30) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { cover.requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
     val scope = rememberCoroutineScope()
     var info by remember(game.key) { mutableStateOf<InfoState>(InfoState.Loading) }
     var lastPlayed by remember(game.key) { mutableStateOf<Long?>(null) }
     val emulator = remember(game.key) { vm.emulatorName(game) }
 
+    val source = remember(game.key, game.isGame) { vm.gameInfoSource(game) }
+    var needsDatabase by remember(game.key) { mutableStateOf(vm.gameInfoNeedsDatabase(game)) }
     suspend fun load() {
+        needsDatabase = vm.gameInfoNeedsDatabase(game)
         info = when {
-            !vm.gameInfoSupported(game) -> InfoState.Unsupported
-            !vm.gameInfoDownloaded(game.platformId) -> InfoState.NotDownloaded
+            !vm.gameInfoReady(game) -> InfoState.NotDownloaded
             else -> vm.findGameInfo(game)?.let { InfoState.Found(it) } ?: InfoState.NotFound
         }
     }
-    LaunchedEffect(game.key) { lastPlayed = vm.lastPlayed(game.key); load() }
-    fun download() {
-        scope.launch {
-            info = InfoState.Downloading(-1f)
-            val ok = vm.downloadGameInfo(game.platformId) { p -> info = InfoState.Downloading(p) }
-            if (ok) load() else info = InfoState.DownloadFailed
-        }
+    suspend fun fetch() {
+        info = InfoState.Downloading(-1f)
+        val ok = vm.fetchGameInfo(game) { p -> info = InfoState.Downloading(p) }
+        if (ok) load() else info = InfoState.DownloadFailed
     }
+    LaunchedEffect(game.key) {
+        lastPlayed = vm.lastPlayed(game.key)
+        load()
+        // Automatic game info: no button to press.
+        if (info == InfoState.NotDownloaded && vm.gameInfoAutomatic) fetch()
+    }
+    fun download() { scope.launch { fetch() } }
 
-    ProvideHints(listOf("B" to "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to "Select")) { b ->
-        when (b) { "B" -> onClose(); "X" -> onToggleFavourite() }
+    if (active) ProvideHints(listOf("B" to "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to if (coverFocused) "Change cover" else "Select")) { b ->
+        when (b) { "B" -> onClose(); "X" -> onToggleFavourite(); "A" -> if (coverFocused) onChangeCover() }
     }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .trapFocus()
+            .then(if (active) Modifier.trapFocus() else Modifier)
             .background(Lh.colors.background)
             .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), endY = 600f))
             .clickable(indication = null, interactionSource = null) {} // taps don't reach the page behind
@@ -137,17 +155,25 @@ internal fun GameDetailsPage(
                 }
             },
     ) {
-        val coverWidth = min(240.dp, (maxHeight - HintBarHeight - 48.dp) * (2f / 3f))
+        val coverWidth = min(240.dp, (maxHeight - HintBarHeight - 80.dp) * (2f / 3f))
         Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = HintBarHeight + 8.dp)) {
-            CoverCard(
-                game = game,
-                accent = accent,
-                isFavourite = isFavourite,
-                modifier = Modifier.width(coverWidth).focusProperties { canFocus = false },
-                onFocused = {},
-                onLaunch = onPlay,
-                onToggleFavourite = onToggleFavourite,
-            )
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                CoverCard(
+                    game = game,
+                    accent = accent,
+                    isFavourite = isFavourite,
+                    modifier = Modifier.width(coverWidth).focusRequester(cover).onFocusChanged { coverFocused = it.isFocused },
+                    onFocused = {},
+                    onLaunch = onChangeCover, // A on the cover changes it; Play is the button beside it
+                    onToggleFavourite = onToggleFavourite,
+                )
+                Text(
+                    if (game.coverPath == null) "Add a cover" else "Change cover",
+                    color = if (coverFocused) Lh.colors.text else Lh.colors.textMuted.copy(alpha = 0.7f),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
             Spacer(Modifier.width(28.dp))
             Column(Modifier.weight(1f)) {
                 val found = (info as? InfoState.Found)?.info
@@ -162,7 +188,10 @@ internal fun GameDetailsPage(
                     PillButton(if (isFavourite) "★ Favourite" else "☆ Favourite", onClick = onToggleFavourite)
                     when (info) {
                         InfoState.NotDownloaded ->
-                            PillButton("Get game info (${vm.gameInfoSizeMb(game.platformId)} MB)", onClick = ::download)
+                            PillButton(
+                                if (needsDatabase) "Get game info (${vm.gameInfoSizeMb(game.platformId)} MB)" else "Get game info",
+                                onClick = ::download,
+                            )
                         InfoState.DownloadFailed -> PillButton("Try again", onClick = ::download)
                         else -> Unit
                     }
@@ -180,20 +209,36 @@ internal fun GameDetailsPage(
                     },
                 )
                 when (val s = info) {
-                    InfoState.Loading, InfoState.Unsupported -> Unit
+                    InfoState.Loading -> Unit
                     InfoState.NotDownloaded -> Muted(
-                        "Genre, year, developer and a description come from the libretro database. " +
-                            "It's downloaded once for all your ${platform?.tabLabel ?: ""} games, then works offline.",
+                        when {
+                            needsDatabase -> "Genre, year, developer and a description come from the libretro database. " +
+                                "It's downloaded once for all your ${platform?.tabLabel ?: ""} games, then works offline."
+                            source == InfoSource.Steam -> "Genre, release date, developer and a description from the game's Steam store page " +
+                                "(or Wikipedia), looked up by its name."
+                            source == InfoSource.Libretro -> "The libretro database has nothing on this game, so it's looked up on Wikipedia by its name."
+                            else -> "Genre, release date, developer and a description from Wikipedia, looked up by its name."
+                        },
                     )
                     is InfoState.Downloading -> Muted(
-                        if (s.progress < 0) "Downloading game info…" else "Downloading game info… ${(s.progress * 100).toInt()}%",
+                        if (s.progress < 0) "Getting game info…" else "Downloading game info… ${(s.progress * 100).toInt()}%",
                     )
-                    InfoState.DownloadFailed -> Muted("Couldn't download the game info. Check that Lighthouse is online.")
-                    InfoState.NotFound -> Muted("This game isn't in the libretro database (it matches by file name, so renamed ROMs may not be found).")
+                    InfoState.DownloadFailed -> Muted("Couldn't get the game info. Check that Lighthouse is online.")
+                    InfoState.NotFound -> Muted(
+                        when (source) {
+                            InfoSource.Libretro -> "Not in the libretro database or on Wikipedia under this name. A No-Intro or Redump file name, or the game's full title, helps."
+                            InfoSource.Steam -> "Couldn't find this game on Steam or Wikipedia by its name."
+                            InfoSource.Wikipedia -> "Couldn't find this game on Wikipedia by its name."
+                        },
+                    )
                     is InfoState.Found -> {
                         s.info.description?.let { Description(it, Modifier.weight(1f, fill = false)) }
                         Text(
-                            "Game info: libretro database (CC BY-SA 4.0)",
+                            when (s.info.source) {
+                                GameInfo.SOURCE_STEAM -> "Game info: Steam store"
+                                GameInfo.SOURCE_WIKIPEDIA -> "Game info: Wikipedia (CC BY-SA 4.0) and Wikidata"
+                                else -> "Game info: libretro database (CC BY-SA 4.0)"
+                            },
                             color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
                         )
                     }

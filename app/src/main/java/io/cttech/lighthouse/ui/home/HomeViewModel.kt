@@ -203,12 +203,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun openDetails(game: Game) { _optionsFor.value = null; _detailsFor.value = game }
     fun closeDetails() { _detailsFor.value = null }
 
-    /** ROMs on a platform the libretro database covers. */
-    fun gameInfoSupported(game: Game) = game.packageName == null && game.path != null && gameInfo.supports(game.platformId)
-    fun gameInfoDownloaded(platformId: String) = gameInfo.isDownloaded(platformId)
+    fun gameInfoSource(game: Game) = gameInfo.sourceFor(game)
+    suspend fun gameInfoReady(game: Game) = gameInfo.isReady(game)
     fun gameInfoSizeMb(platformId: String) = gameInfo.downloadSizeMb(platformId)
+    fun gameInfoNeedsDatabase(game: Game) = gameInfo.needsDatabase(game)
     suspend fun findGameInfo(game: Game) = gameInfo.find(game)
-    suspend fun downloadGameInfo(platformId: String, onProgress: (Float) -> Unit) = gameInfo.download(platformId, onProgress)
+    suspend fun fetchGameInfo(game: Game, onProgress: (Float) -> Unit) = gameInfo.fetch(game, onProgress)
+    val gameInfoAutomatic get() = settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic
+
+    /** Turning automatic game info on fetches what the library lacks straight away. */
+    fun setGameInfoMode(mode: io.cttech.lighthouse.system.GameInfoMode) {
+        settings.updateGameInfoMode(mode)
+        if (mode == io.cttech.lighthouse.system.GameInfoMode.Automatic) {
+            viewModelScope.launch { getApplication<LighthouseApp>().fetchAllGameInfo() }
+        }
+    }
 
     /** Downloaded game info, for Settings → Covers. */
     fun gameInfoDownloads() = gameInfo.downloaded()

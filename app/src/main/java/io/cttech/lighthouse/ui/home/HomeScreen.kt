@@ -322,6 +322,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     playedMs = playTime[g.key],
                     onPlay = { vm.launch(g) },
                     onToggleFavourite = { vm.toggleFavourite(g) },
+                    onChangeCover = { vm.openCoverPicker(g) },
+                    active = pickerFor == null,
                     onClose = { vm.closeDetails(); refocusToken++ },
                 )
             }
@@ -341,8 +343,6 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                         if (c.chosen != null) "Emulator: ${c.active.displayName}" else "Emulator: ${c.active.displayName} (platform's)"
                     },
                     onEmulator = { vm.openEmulatorPicker(g) },
-                    onChangeCover = { vm.openCoverPicker(g) },
-                    onRemoveCover = { vm.removeCover(g); refocusToken++ },
                     onToggleCountsAsGame = { vm.toggleCountsAsGame(g) },
                     onHide = {
                         if (g.platformId == io.cttech.lighthouse.library.PlatformCatalog.SHORTCUTS) {
@@ -388,8 +388,9 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 CoverPicker(
                     g, vm,
                     // Settings draws over everything, so Search (which keeps focus to itself) closes first.
-                    onSetUpKey = { vm.covers.closePicker(); searchOpen = false; settingsOnCovers = true; menuOpen = true },
-                    onClose = { vm.covers.closePicker(); refocusToken++ },
+                    onSetUpKey = { vm.covers.closePicker(); vm.closeDetails(); searchOpen = false; settingsOnCovers = true; menuOpen = true },
+                    // Opened from a details page: focus goes back to its cover, not to the shelf behind.
+                    onClose = { vm.covers.closePicker(); if (detailsFor == null) refocusToken++ },
                 )
             }
         }

@@ -42,8 +42,8 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 **Covers**
 - Your own images first (a picture named like the ROM, or in `Lighthouse/covers/<platform>/`).
 - Then, if you allow it: libretro box art, or SteamGridDB with a free API key. You can send the key from your phone by scanning a QR code.
-- A cover picker for anything you want to change.
-- A details page for each game (Select → Details): genre, release date, developer, players and a description from the libretro database, downloaded per platform when you ask, plus your play time and the emulator it opens in.
+- A cover picker for anything you want to change: select the cover on a game's details page.
+- A details page for each game (Select → Details): genre, release date, developer, players and a description (from the libretro database for ROMs, the Steam store for Android and PC games, and Wikipedia for anything they miss), fetched when you ask or automatically, plus your play time and the emulator it opens in.
 
 **HOME and navigation**
 - HOME page rows: Favourites, Continue playing, Recently added, Streaming, On your PC, Platforms. Reorder or hide any of them.
@@ -81,7 +81,7 @@ To check a download, see [Verifying a release](SECURITY.md#verifying-a-release).
 
 ## Privacy
 
-Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro, and SteamGridDB with your own key) or game info (a platform's libretro database, from GitHub, when you press Get game info on a details page). "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open.
+Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro, and SteamGridDB with your own key) or game info (a platform's libretro database from GitHub, for Android and PC games the Steam store, and for games neither knows Wikipedia and Wikidata; Steam and Wikipedia are sent the game's name). Game info is only fetched when you press Get game info on a details page, or for the whole library if you choose Automatically in Settings → Covers. "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open.
 
 If Lighthouse crashes, it saves a crash report on the device and asks about it the next time it opens. Nothing is sent automatically: you can read the report, then send it yourself (a pre-filled GitHub issue, an email to lighthouse@cttech.io from your own email app, or the share sheet), or delete it. File paths under shared storage are removed from the report. The latest one stays in Settings → System → About until you delete it.
 

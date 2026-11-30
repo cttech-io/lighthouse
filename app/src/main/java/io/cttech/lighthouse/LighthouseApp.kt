@@ -1,5 +1,7 @@
 package io.cttech.lighthouse
 
+import io.cttech.lighthouse.ui.home.toUi
+import kotlinx.coroutines.flow.first
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,7 +32,16 @@ class LighthouseApp : Application() {
             covers.applyMoonlight()
             covers.applyShortcuts()
             if (settings.setupDone) covers.checkNewGames() // setup has its own covers step
+            if (settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic) fetchAllGameInfo()
         })
+    }
+
+    /** Automatic game info: whatever the library still lacks (platform databases, Steam lookups). */
+    suspend fun fetchAllGameInfo() {
+        val dao = db.library()
+        val overrides = settings.gameOverrides
+        val hidden = dao.observeHidden().first().toSet()
+        gameInfo.fetchLibrary(dao.allGames().filter { it.key !in hidden }.map { it.toUi(overrides) })
     }
 
     override fun onCreate() {

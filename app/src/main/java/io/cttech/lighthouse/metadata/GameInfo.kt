@@ -19,6 +19,8 @@ data class GameInfo(
     val players: Int? = null,
     val franchise: String? = null,
     val description: String? = null,
+    /** Where it came from: [SOURCE_LIBRETRO], [SOURCE_STEAM] or [SOURCE_WIKIPEDIA] (for the credit line). */
+    val source: String = SOURCE_LIBRETRO,
 ) {
     /** True when there's something to show beyond the name. */
     val hasDetails: Boolean
@@ -41,10 +43,14 @@ data class GameInfo(
 
     fun toLine(): String = listOf(
         name, romName, serial, region, genre, year?.toString(), month?.toString(), developer, publisher,
-        players?.toString(), franchise, description,
+        players?.toString(), franchise, description, source,
     ).joinToString("\t") { escape(it.orEmpty()) }
 
     companion object {
+        const val SOURCE_LIBRETRO = "libretro"
+        const val SOURCE_STEAM = "steam"
+        const val SOURCE_WIKIPEDIA = "wikipedia"
+
         /** From one .rdb record; null when it has no name or nothing worth showing. */
         fun fromRecord(r: Map<String, Any>): GameInfo? {
             fun s(k: String) = (r[k] as? String)?.trim()?.takeIf { it.isNotEmpty() }
@@ -74,6 +80,7 @@ data class GameInfo(
                 name = f[0], romName = o(1), serial = o(2), region = o(3), genre = o(4),
                 year = o(5)?.toIntOrNull(), month = o(6)?.toIntOrNull(), developer = o(7), publisher = o(8),
                 players = o(9)?.toIntOrNull(), franchise = o(10), description = o(11),
+                source = f.getOrNull(12)?.ifEmpty { null } ?: SOURCE_LIBRETRO,
             )
         }
 
@@ -105,6 +112,7 @@ class GameInfoIndex(entries: List<GameInfo>) {
     private val byRomName = HashMap<String, GameInfo>()
     private val bySerial = HashMap<String, GameInfo>()
     private val byTitle = HashMap<String, MutableList<GameInfo>>()
+    private val byLoose = HashMap<String, MutableList<GameInfo>>()
 
     val size = entries.size
 
@@ -115,6 +123,7 @@ class GameInfoIndex(entries: List<GameInfo>) {
             if (!isOddity(e.name)) e.romName?.let { byRomName.putIfAbsent(it.substringBeforeLast('.').lowercase(), e) }
             e.serial?.let { s -> SERIAL.find(s.uppercase())?.let { bySerial.putIfAbsent(serialKey(it), e) } }
             byTitle.getOrPut(titleKey(e.name)) { mutableListOf() } += e
+            byLoose.getOrPut(looseKey(titleKey(e.name))) { mutableListOf() } += e
         }
     }
 
@@ -128,6 +137,8 @@ class GameInfoIndex(entries: List<GameInfo>) {
         val siblings = key?.let { byTitle[it] }
             ?: base?.let { byTitle[titleKey(it)] }
             ?: byTitle[TitleCleaner.sortKey(title)]
+            ?: base?.let { byLoose[looseKey(titleKey(it))] }
+            ?: byLoose[looseKey(TitleCleaner.sortKey(title))]
             ?: return exact
         val ranked = siblings.sortedWith(
             compareBy({ if (isOddity(it.name)) 1 else 0 }, { -regionScore(it, regions) }, { if (it.description == null) 1 else 0 }),
@@ -141,6 +152,14 @@ class GameInfoIndex(entries: List<GameInfo>) {
         private val SERIAL = Regex("""\b([A-Z]{4})[-_ ]?(\d{3})\.?(\d{2})(?!\d)""")
         private val ODDITY = Regex("""[(\[](Hack|Beta|Proto|Demo|Kiosk|Sample|Pirate|Unl|Aftermarket|Virtual Console|T[-+]|Translat)""", RegexOption.IGNORE_CASE)
         private val REGIONS = listOf("World", "USA", "Europe", "Japan", "Australia", "Korea", "China", "Asia", "Germany", "France", "Spain", "Italy", "UK", "Brazil")
+
+        private val FILLER = setOf("and", "the", "a", "an", "version", "edition")
+
+        /**
+         * Last resort: "Ratchet and Clank" = "Ratchet & Clank", "Pokemon Emerald" = "Pokemon - Emerald Version",
+         * "Megaman X" = "Mega Man X". Drops filler words, then the spaces.
+         */
+        fun looseKey(key: String): String = key.split(' ').filter { it.isNotEmpty() && it !in FILLER }.joinToString("").ifEmpty { key }
 
         /** Same game, any region or version: what the title-based lookup compares. */
         fun titleKey(name: String): String = TitleCleaner.sortKey(TitleCleaner.clean("$name.x"))

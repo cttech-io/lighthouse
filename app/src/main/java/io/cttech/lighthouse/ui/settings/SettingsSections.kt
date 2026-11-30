@@ -469,14 +469,27 @@ private fun GameInfoRows(vm: HomeViewModel) {
     var armed by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
     SectionTitle("Game info")
-    val names = downloads.joinToString { io.cttech.lighthouse.library.PlatformCatalog.byId(it.platformId)?.tabLabel ?: it.platformId }
+    val settings = LocalAppSettings.current
+    ChoiceRow(
+        label = "Get game info",
+        options = io.cttech.lighthouse.system.GameInfoMode.entries,
+        selected = settings.gameInfoMode,
+        display = { if (it == io.cttech.lighthouse.system.GameInfoMode.Automatic) "Automatically" else "When I ask" },
+        note = "For each game's details page (Select → Details). ROMs: the libretro database, downloaded once per platform " +
+            "(1–8 MB). Android, Moonlight and DroidDeck / GameNative games: the game's Steam store page, looked up by name. " +
+            "Games neither knows (some big PS2 games, Xbox 360, mobile-only games): Wikipedia and Wikidata. " +
+            "Automatically: fetched for your whole library now and after each scan. When I ask: only when you press Get game info.",
+    ) { vm.setGameInfoMode(it) }
+    val names = downloads.joinToString {
+        if (it.platformId == io.cttech.lighthouse.metadata.GameInfoStore.ONLINE) "Steam and Wikipedia"
+        else io.cttech.lighthouse.library.PlatformCatalog.byId(it.platformId)?.tabLabel ?: it.platformId
+    }
     val mb = downloads.sumOf { it.bytes } / (1024f * 1024f)
     SettingRow(
         if (armed) "Press A again to delete game info" else "Downloaded game info",
         if (downloads.isEmpty()) "None" else "$names · ${"%.1f".format(mb)} MB",
         enabled = downloads.isNotEmpty() || armed,
-        note = "Genre, year, developer and descriptions from the libretro database (CC BY-SA 4.0). A game's details page " +
-            "(Select → Details) downloads it once per platform. Press A twice to delete it; it can be downloaded again.",
+        note = "Press A twice to delete it all; it can be fetched again.",
     ) {
         if (!armed) armed = true else scope.launch { armed = false; vm.deleteGameInfo(); downloads = vm.gameInfoDownloads() }
     }

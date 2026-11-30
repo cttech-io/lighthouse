@@ -2,7 +2,9 @@ package io.cttech.lighthouse.metadata
 
 import android.content.Context
 import android.util.Log
+import io.cttech.lighthouse.library.PlatformCatalog
 import io.cttech.lighthouse.model.Game
+import io.cttech.lighthouse.system.readIdText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,14 +16,29 @@ import java.net.URLEncoder
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
+/** Where a game's info comes from first. Whatever it doesn't know is looked up on Wikipedia. */
+enum class InfoSource { Libretro, Steam, Wikipedia }
+
 /**
- * Game info (genre, year, developer, description…) from the libretro database (CC BY-SA 4.0), one platform at a
- * time. Nothing is bundled and nothing is fetched until the user asks (the details page's Download button): the
- * platform's .rdb comes from libretro-database on GitHub, is read once, and only the entries with something to
- * show are kept, as filesDir/gameinfo/<platform>.tsv.gz. Lookups after that are offline.
+ * Game info (genre, year, developer, description…) for the details page. Nothing is bundled and nothing is
+ * fetched unless the user asks (the details page's Get game info) or turns on automatic game info.
+ * - ROMs: the libretro database (CC BY-SA 4.0), one platform at a time. The platform's .rdb comes from
+ *   libretro-database on GitHub, is read once, and only the entries with something to show are kept, as
+ *   filesDir/gameinfo/<platform>.tsv.gz. Lookups after that are offline.
+ * - Android games, Moonlight and DroidDeck / GameNative games: the Steam store, one game at a time.
+ * - Anything those don't know (libretro has no details for some big PS2 games; some mobile games aren't on
+ *   Steam; Xbox 360 has no libretro data at all): Wikipedia and Wikidata, one game at a time.
+ * Per-game answers, "not found" included, are cached in filesDir/gameinfo/online.tsv so a game is asked about once.
  */
-class GameInfoStore(context: Context) {
+class GameInfoStore(
+    context: Context,
+    private val steam: SteamStore = SteamStore(),
+    private val wikipedia: Wikipedia = Wikipedia(),
+) {
     private val dir = File(context.filesDir, "gameinfo")
+    private val onlineFile = File(dir, "online.tsv")
+    /** Game key -> what Steam or Wikipedia said, or null for "looked, not found". Loaded on first use. */
+    private var online: MutableMap<String, GameInfo?>? = null
     private val lock = Mutex()
     /** The last two platforms looked up; PS1's index is a few MB in memory, so no more than that. */
     private val cache = object : LinkedHashMap<String, GameInfoIndex>(4, 0.75f, true) {
@@ -30,13 +47,105 @@ class GameInfoStore(context: Context) {
 
     fun supports(platformId: String) = SYSTEMS.containsKey(platformId)
 
+    fun sourceFor(game: Game): InfoSource = when {
+        // Any app can be looked up from its page (a sideloaded port may not say it's a game); see fetchLibrary.
+        game.packageName != null -> InfoSource.Steam
+        game.platformId in STEAM_PLATFORMS -> InfoSource.Steam
+        game.path != null && supports(game.platformId) -> InfoSource.Libretro
+        else -> InfoSource.Wikipedia
+    }
+
+    /** True when the platform's libretro database still has to be downloaded first (the button shows its size). */
+    fun needsDatabase(game: Game) = sourceFor(game) == InfoSource.Libretro && !isDownloaded(game.platformId)
+
+    /** Whether [find] has its answer without going online. */
+    suspend fun isReady(game: Game): Boolean = when (sourceFor(game)) {
+        InfoSource.Libretro -> isDownloaded(game.platformId) && (fromLibretro(game) != null || onlineEntries().containsKey(game.key))
+        else -> onlineEntries().containsKey(game.key)
+    }
+
+    /** Gets what [find] needs: the platform's database, then (if it doesn't know the game) Steam and/or Wikipedia. */
+    suspend fun fetch(game: Game, onProgress: (Float) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
+        if (needsDatabase(game) && !download(game.platformId, onProgress)) return@withContext false
+        if (sourceFor(game) == InfoSource.Libretro && fromLibretro(game) != null) return@withContext true
+        fetchOnline(game)
+    }
+
+    /**
+     * Automatic game info: every libretro platform in [games] that isn't downloaded yet, then every game they
+     * don't cover, one at a time and a little apart to go easy on Steam and Wikipedia. Apps and shortcuts only
+     * when they count as games, so utilities like a file manager are never looked up.
+     */
+    suspend fun fetchLibrary(games: List<Game>) = withContext(Dispatchers.IO) {
+        games.filter { sourceFor(it) == InfoSource.Libretro }.map { it.platformId }.distinct()
+            .filterNot(::isDownloaded).forEach { download(it) }
+        for (g in games) {
+            if (!g.isGame || isReady(g)) continue
+            if (!fetchOnline(g)) break // offline: try again after the next scan
+            kotlinx.coroutines.delay(500)
+        }
+    }
+
+    /** The libretro entry, if the platform is downloaded and has one with details. */
+    private suspend fun fromLibretro(game: Game): GameInfo? {
+        if (sourceFor(game) != InfoSource.Libretro || !isDownloaded(game.platformId)) return null
+        val index = lock.withLock {
+            cache[game.platformId] ?: runCatching {
+                GZIPInputStream(file(game.platformId).inputStream()).bufferedReader().use(GameInfoIndex::read)
+            }.onFailure { Log.w(TAG, "read ${game.platformId} failed", it) }.getOrNull()?.also { cache[game.platformId] = it }
+        } ?: return null
+        return index.find(game.path?.let { File(it).name }, game.title)
+    }
+
+    private suspend fun onlineEntries(): MutableMap<String, GameInfo?> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            online ?: HashMap<String, GameInfo?>().also { map ->
+                runCatching {
+                    if (onlineFile.isFile) onlineFile.forEachLine { line ->
+                        val parts = line.split('\t', limit = 2)
+                        if (parts.size == 2 && parts[0].isNotEmpty()) map[parts[0]] = parts[1].takeIf { it.isNotEmpty() }?.let(GameInfo::fromLine)
+                    }
+                }.onFailure { Log.w(TAG, "read online cache failed", it) }
+                online = map
+            }
+        }
+    }
+
+    /** Steam (for its kinds of game), then Wikipedia. False only when offline; "not found" is remembered. */
+    private suspend fun fetchOnline(game: Game): Boolean = withContext(Dispatchers.IO) {
+        if (!reachable()) return@withContext false
+        var info: GameInfo? = null
+        if (sourceFor(game) == InfoSource.Steam) {
+            val appId = steamAppId(game) ?: SteamStore.searchTerm(game.title).let { term -> SteamStore.pick(term, steam.search(term))?.appId }
+            info = appId?.let(steam::details)
+        }
+        if (info == null) info = wikipedia.find(game.title, game.platformId)
+        val map = onlineEntries()
+        lock.withLock {
+            map[game.key] = info
+            runCatching {
+                dir.mkdirs()
+                onlineFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v?.toLine().orEmpty()); w.write("\n") } }
+            }.onFailure { Log.w(TAG, "write online cache failed", it) }
+        }
+        Log.i(TAG, "online ${game.title}: ${info?.let { "${it.source} ${it.name}" } ?: "not found"}")
+        true
+    }
+
+    /** DroidDeck and GameNative's Steam games name their Steam app id in the file. */
+    private fun steamAppId(game: Game): Int? = game.path?.takeIf { it.endsWith(".steam", ignoreCase = true) }
+        ?.let { runCatching { File(it).readIdText()?.toInt() }.getOrNull() }
+
+    private fun reachable() = runCatching { java.net.InetAddress.getByName("en.wikipedia.org"); true }.getOrDefault(false)
+
     fun isDownloaded(platformId: String) = file(platformId).isFile
 
-    /** Downloaded platforms with their size on disk and when they were fetched. */
+    /** Downloaded platforms (and [ONLINE] for the per-game Steam / Wikipedia lookups), with size and date. */
     fun downloaded(): List<Downloaded> =
         dir.listFiles { f -> f.name.endsWith(SUFFIX) }.orEmpty()
             .map { Downloaded(it.name.removeSuffix(SUFFIX), it.length(), it.lastModified()) }
-            .sortedBy { io.cttech.lighthouse.library.PlatformCatalog.order(it.platformId) }
+            .sortedBy { PlatformCatalog.order(it.platformId) } +
+            listOfNotNull(onlineFile.takeIf { it.isFile }?.let { Downloaded(ONLINE, it.length(), it.lastModified()) })
 
     data class Downloaded(val platformId: String, val bytes: Long, val at: Long)
 
@@ -78,15 +187,9 @@ class GameInfoStore(context: Context) {
         }
     }
 
-    /** The game's entry, or null (platform not downloaded, not in the database, or not a ROM). */
+    /** The game's entry, or null (not fetched yet, or not found anywhere). */
     suspend fun find(game: Game): GameInfo? = withContext(Dispatchers.IO) {
-        if (!isDownloaded(game.platformId) || game.packageName != null) return@withContext null
-        val index = lock.withLock {
-            cache[game.platformId] ?: runCatching {
-                GZIPInputStream(file(game.platformId).inputStream()).bufferedReader().use(GameInfoIndex::read)
-            }.onFailure { Log.w(TAG, "read ${game.platformId} failed", it) }.getOrNull()?.also { cache[game.platformId] = it }
-        } ?: return@withContext null
-        index.find(game.path?.let { File(it).name }, game.title)
+        fromLibretro(game) ?: onlineEntries()[game.key]
     }
 
     suspend fun delete(platformId: String) = withContext(Dispatchers.IO) {
@@ -95,7 +198,7 @@ class GameInfoStore(context: Context) {
     }
 
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
-        lock.withLock { cache.clear() }
+        lock.withLock { cache.clear(); online = null }
         dir.listFiles()?.forEach { it.delete() }
     }
 
@@ -133,6 +236,9 @@ class GameInfoStore(context: Context) {
     companion object {
         private const val TAG = "LighthouseGameInfo"
         private const val SUFFIX = ".tsv.gz"
+        /** [Downloaded.platformId] of the per-game Steam / Wikipedia lookups. */
+        const val ONLINE = "online"
+        private val STEAM_PLATFORMS = setOf(PlatformCatalog.MOONLIGHT, PlatformCatalog.DROIDDECK, PlatformCatalog.GAMENATIVE, PlatformCatalog.SHORTCUTS)
         private const val MAX_BYTES = 32L * 1024 * 1024
 
         /** Lighthouse platform -> libretro database names (several are merged into one file). */

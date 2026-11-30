@@ -12,6 +12,8 @@ class GameInfoIndexTest {
             GameInfo("Simpsons, The - Hit & Run (Europe) (En,Fr,De,Es)", region = "Europe", genre = "Action", description = "Springfield."),
             GameInfo("Simpsons, The - Hit & Run (USA)", region = "USA", genre = "Action", serial = "SLUS-20624"),
             GameInfo("Dr. Mario (World)", genre = "Puzzle"),
+            GameInfo("Pokemon - Emerald Version (USA, Europe)", genre = "Role-playing (RPG)"),
+            GameInfo("Ratchet & Clank (USA)", genre = "Action"),
         ),
     )
 
@@ -51,5 +53,10 @@ class GameInfoIndexTest {
 
     @Test fun regionsFromTags() {
         assertEquals(listOf("USA", "Europe"), GameInfoIndex.regionsOf("Game (USA, Europe) (En,Fr)"))
+    }
+
+    @Test fun looseTitles() {
+        assertEquals("Role-playing (RPG)", index.find("Pokemon Emerald.gba", "Pokemon Emerald")!!.genre)
+        assertEquals("Action", index.find("Ratchet and Clank.iso", "Ratchet and Clank")!!.genre)
     }
 }

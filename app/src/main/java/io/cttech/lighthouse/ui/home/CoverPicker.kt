@@ -253,8 +253,6 @@ fun GameOptionsSheet(
     /** The Emulator row's text; null hides it (fewer than two emulators installed for the platform). */
     emulatorLabel: String?,
     onEmulator: () -> Unit,
-    onChangeCover: () -> Unit,
-    onRemoveCover: () -> Unit,
     onToggleCountsAsGame: () -> Unit,
     onHide: () -> Unit,
     onClose: () -> Unit,
@@ -296,9 +294,6 @@ fun GameOptionsSheet(
                 row, onClick = onCollections,
             )
             emulatorLabel?.let { PillButton(it, row, onClick = onEmulator) }
-            PillButton("Change cover", row, onClick = onChangeCover)
-            // The image file is deleted, so it can't be undone: ask first.
-            if (game.coverPath != null) ConfirmPillButton("Remove cover", "Press A again to remove the cover", row, onConfirm = onRemoveCover)
             // Apps only: ROMs are always games. Decides whether it appears in Continue playing.
             if (game.packageName != null) PillButton(if (game.isGame) "Counts as a game: yes" else "Counts as a game: no", row, onClick = onToggleCountsAsGame)
             Spacer(Modifier.height(4.dp))
