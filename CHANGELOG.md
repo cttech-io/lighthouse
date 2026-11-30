@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-11-30)
 
 **New**
 - **New look for new installs.** A fresh install now starts on the List + Details layout, the Aurora theme and the Exo 2 font. Updating keeps whatever you had, including the old defaults (Lighthouse theme, theme's font, Carousel) if you never changed them.
