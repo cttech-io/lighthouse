@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
@@ -94,28 +100,36 @@ internal fun HomeDashboard(
     val targetRow = rows.indexOfFirst { row -> row.items.any { homePosition(row, it) == target } }
     LaunchedEffect(token, target) {
         if (rememberedKey == null) { listState.scrollToItem(0); return@LaunchedEffect }
-        val index = targetRow + if (showStats) 1 else 0
-        if (targetRow >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
+        if (targetRow >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == targetRow }) listState.scrollToItem(targetRow)
     }
 
+    Column(Modifier.fillMaxSize()) {
+    // Fixed above the rows rather than the first item of the list, so scrolling never leaves it cut in half.
+    if (showStats) Text(
+        statusLine,
+        color = Lh.colors.textMuted.copy(alpha = 0.8f),
+        fontSize = 13.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp),
+    )
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.weight(1f).fillMaxWidth(),
         state = listState,
         contentPadding = PaddingValues(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (showStats) item(key = "status") {
-            Text(
-                statusLine,
-                color = Lh.colors.textMuted.copy(alpha = 0.8f),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp),
-            )
-        }
         items(rows, key = { it.id }) { row ->
-            Column {
+            // Focus only scrolls the card's own (unscaled) bounds into view, so a focused card at the edge drew its
+            // enlarged ring past the list and lost it. Show the whole row instead: title, cards and the padding
+            // that leaves room for the scale and ring.
+            val rowInView = remember { BringIntoViewRequester() }
+            val scope = rememberCoroutineScope()
+            Column(
+                Modifier
+                    .bringIntoViewRequester(rowInView)
+                    .onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; rowInView.bringIntoView() } },
+            ) {
                 Text(
                     row.title,
                     color = Lh.colors.textMuted,
@@ -159,6 +173,7 @@ internal fun HomeDashboard(
                 }
             }
         }
+    }
     }
     RestoreFocus(requester, refocus)
 }
