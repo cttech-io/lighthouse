@@ -422,7 +422,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         prefs.update { it.copy(selectedKey = target.key, tabDirection = dir) }
     }
 
-    fun toggleLayout() = settings.updateLayout(if (settings.layout == HomeLayout.Carousel) HomeLayout.Grid else HomeLayout.Carousel)
+    /** Y on a platform tab: Carousel → Grid → List → Carousel. */
+    fun toggleLayout() = settings.updateLayout(nextLayout(settings.layout))
 
     fun onFocused(tab: HomeTab, index: Int) {
         val game = state.value.gamesFor(tab).getOrNull(index) ?: return
@@ -563,3 +564,5 @@ private fun formatSize(bytes: Long): String = when {
 
 /** Root manager apps whose Superuser list can undo a denial: Magisk, KernelSU, APatch. A hidden (renamed) Magisk won't match. */
 private val ROOT_MANAGERS = listOf("com.topjohnwu.magisk", "me.weishu.kernelsu", "me.bmax.apatch")
+
+internal fun nextLayout(l: HomeLayout) = HomeLayout.entries[(l.ordinal + 1) % HomeLayout.entries.size]

@@ -284,7 +284,7 @@ internal fun GameDetailsPage(
 }
 
 @Composable
-private fun Facts(facts: List<Pair<String, String>>) {
+internal fun Facts(facts: List<Pair<String, String>>) {
     if (facts.isEmpty()) return
     // Two columns of label / value pairs.
     val half = (facts.size + 1) / 2
@@ -335,17 +335,17 @@ private fun Description(text: String, modifier: Modifier) {
     }
 }
 
-private fun released(info: GameInfo): String? {
+internal fun released(info: GameInfo): String? {
     val year = info.year ?: return null
     val month = info.month ?: return year.toString()
     return "${java.time.Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())} $year"
 }
 
-private fun date(ms: Long): String =
+internal fun date(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 /** The game's proper name from wherever its info came from: "The Legend of Zelda: Breath of the Wild", not the file's. */
-private fun displayTitle(info: GameInfo): String = when (info.source) {
+internal fun displayTitle(info: GameInfo): String = when (info.source) {
     GameInfo.SOURCE_STEAM -> info.name
     GameInfo.SOURCE_WIKIPEDIA -> info.name.replace(Regex("""\s*\([^)]*\)\s*$"""), "")
     else -> io.cttech.lighthouse.library.TitleCleaner.clean("${info.name}.x")

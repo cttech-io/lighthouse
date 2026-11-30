@@ -35,7 +35,8 @@ sealed interface HomeTab {
     }
 }
 
-enum class HomeLayout { Carousel, Grid }
+/** How platform tabs show their games. [ListDetails]: names down the left, the focused game's details on the right. */
+enum class HomeLayout(val label: String) { Carousel("Carousel"), Grid("Grid"), ListDetails("List") }
 
 /** One of the user's own shelves; [keys] are its games in the order they were added. */
 data class GameCollection(val id: Long, val name: String, val keys: List<String>) {

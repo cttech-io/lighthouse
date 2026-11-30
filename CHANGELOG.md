@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **List + Details layout.** A third way to show a platform tab, next to Carousel and Grid: game names down the left with a small cover, and on the right the focused game's cover, proper title, platform, year and genre, developer, players, play time and the start of its description. ▲ ▼ move through the list; A plays, X favourites and Select opens the game menu as on the other layouts. **Y** now goes Carousel → Grid → List, and **Settings → Appearance → Layout** has it too. The game info is whatever is already on the device (from details pages or automatic game info); scrolling the list never goes online by itself.
+
 ## 0.3.0 (2026-11-30)
 
 **New**

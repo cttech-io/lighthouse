@@ -284,6 +284,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                         )
                         games.isEmpty() -> EmptyShelf(shownTab, refocus = accessPrompt)
                         layout == HomeLayout.Carousel -> CarouselShelf(games, state.focusIndexFor(shownTab), actions, refocus = accessPrompt)
+                        layout == HomeLayout.ListDetails -> ListDetailsShelf(
+                            games, state.focusIndexFor(shownTab), actions, refocus = accessPrompt,
+                            vm = vm, playTime = playTime,
+                        )
                         else -> GridShelf(games, state.focusIndexFor(shownTab), actions, refocus = accessPrompt)
                     }
                 }
@@ -483,7 +487,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             },
             hints = buildList {
                 add("B" to "Apps")
-                add("Y" to if (tab is HomeTab.Home) "Search" else if (settings.layout == HomeLayout.Carousel) "Grid" else "Carousel")
+                add("Y" to if (tab is HomeTab.Home) "Search" else nextLayout(settings.layout).label)
                 add(ButtonGlyphs.START to "Settings")
                 add(ButtonGlyphs.SELECT to "Options")
                 add("X" to "Favourite")

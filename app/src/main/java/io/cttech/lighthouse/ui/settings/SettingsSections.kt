@@ -544,8 +544,8 @@ internal fun ShelfSection() {
         label = "Layout",
         options = HomeLayout.entries,
         selected = settings.layout,
-        display = { if (it == HomeLayout.Carousel) "Carousel" else "Grid" },
-        note = "How platform tabs show their games. Y on a shelf switches too.",
+        display = { if (it == HomeLayout.ListDetails) "List + Details" else it.label },
+        note = "How platform tabs show their games. List + Details: names down the left, the game's cover and info on the right. Y on a shelf switches too.",
     ) { settings.updateLayout(it) }
     ChoiceRow(
         label = "Card size",
