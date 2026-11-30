@@ -3,7 +3,8 @@
 ## Unreleased
 
 **New**
-- **List + Details layout.** A third way to show a platform tab, next to Carousel and Grid: game names down the left with a small cover, and on the right the focused game's cover, proper title, platform, year and genre, developer, players, play time and the start of its description. ▲ ▼ move through the list; A plays, X favourites and Select opens the game menu as on the other layouts. **Y** now goes Carousel → Grid → List, and **Settings → Appearance → Layout** has it too. The game info is whatever is already on the device (from details pages or automatic game info); scrolling the list never goes online by itself.
+- **New look for new installs.** A fresh install now starts on the List + Details layout, the Aurora theme and the Exo 2 font. Updating keeps whatever you had, including the old defaults (Lighthouse theme, theme's font, Carousel) if you never changed them.
+- **List + Details layout.** A third way to show a platform tab, next to Carousel and Grid: game names down the left with a small cover, and on the right the focused game's cover, proper title, platform, year and genre, developer, players, play time and the start of its description. ▲ ▼ move through the list; A plays, X favourites and Select opens the game menu as on the other layouts. **Y** now goes Carousel → Grid → List, and **Settings → Appearance → Layout** has it too. The game info is whatever is already on the device (from details pages or automatic game info); it's read for the whole tab in the background, so moving through the list shows each game's details at once, and scrolling never goes online by itself.
 
 ## 0.3.0 (2026-11-30)
 

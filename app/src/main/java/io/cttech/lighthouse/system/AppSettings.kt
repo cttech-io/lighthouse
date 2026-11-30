@@ -61,6 +61,21 @@ internal fun withCollections(order: List<String>, collectionSections: List<Strin
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("lighthouse_settings", Context.MODE_PRIVATE)
 
+    /**
+     * Installed before 0.3.1, when the defaults were the Lighthouse theme, the theme's font and Carousel. Those
+     * keep their look after updating even if they never chose one; new installs start on Aurora, Exo 2 and List.
+     */
+    private val olderInstall = prefs.contains(KEY_SETUP_DONE) || prefs.contains(KEY_SETUP_STEP)
+
+    init {
+        // Saved straight away: after setup has run, this install counts as an older one, so unsaved defaults would flip back.
+        if (!olderInstall) prefs.edit().apply {
+            if (!prefs.contains(KEY_THEME)) putString(KEY_THEME, "aurora")
+            if (!prefs.contains(KEY_FONT)) putString(KEY_FONT, "exo2")
+            if (!prefs.contains(KEY_LAYOUT)) putString(KEY_LAYOUT, HomeLayout.ListDetails.name)
+        }.apply()
+    }
+
     private val _changes = MutableStateFlow(0)
     /** Bumped when tab order/visibility/labels, emulator choices or "counts as game" overrides change. */
     val changes: StateFlow<Int> = _changes
@@ -215,7 +230,7 @@ class AppSettings(context: Context) {
     // --- Appearance -------------------------------------------------------------------------------
 
     /** Selected theme id ("lighthouse" = built-in look). */
-    var themeId by mutableStateOf(prefs.getString(KEY_THEME, "lighthouse").orEmpty())
+    var themeId by mutableStateOf(prefs.getString(KEY_THEME, if (olderInstall) "lighthouse" else "aurora").orEmpty())
         private set
 
     fun updateTheme(id: String) {
@@ -224,7 +239,7 @@ class AppSettings(context: Context) {
     }
 
     /** Interface font: an [io.cttech.lighthouse.theme.LhFonts] id, or "theme" to use the theme's own (the default). */
-    var fontId by mutableStateOf(prefs.getString(KEY_FONT, io.cttech.lighthouse.theme.LhFonts.THEME).orEmpty())
+    var fontId by mutableStateOf(prefs.getString(KEY_FONT, if (olderInstall) io.cttech.lighthouse.theme.LhFonts.THEME else "exo2").orEmpty())
         private set
 
     fun updateFont(id: String) {
@@ -241,7 +256,7 @@ class AppSettings(context: Context) {
     }
 
     /** Carousel or grid on platform tabs. Y on a shelf switches it too, and the choice is kept. */
-    var layout by mutableStateOf(enumPref(KEY_LAYOUT, HomeLayout.Carousel))
+    var layout by mutableStateOf(enumPref(KEY_LAYOUT, if (olderInstall) HomeLayout.Carousel else HomeLayout.ListDetails))
         private set
 
     fun updateLayout(l: HomeLayout) {

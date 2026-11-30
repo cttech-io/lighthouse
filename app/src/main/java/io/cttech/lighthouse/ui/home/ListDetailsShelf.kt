@@ -62,7 +62,7 @@ import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.ui.components.CoverCard
 import io.cttech.lighthouse.ui.components.fadingEdges
 import io.cttech.lighthouse.ui.components.rememberNavTick
-import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 
 /**
@@ -84,6 +84,25 @@ internal fun ListDetailsShelf(
     val requester = remember { FocusRequester() }
     var focused by remember { mutableIntStateOf(initialFocus) }
     val current = games.getOrNull(focused) ?: games.first()
+    val lastPlayed by vm.lastPlayedAt.collectAsStateWithLifecycle()
+    // Game info for the whole tab, read once in the background (focused game first) and kept while the tab is
+    // shown, so moving through the list never waits or flickers. Re-read when stored game info changes.
+    val changes by vm.gameInfoChanges.collectAsStateWithLifecycle()
+    // Keyed on the games' keys: the list is rebuilt on every library update (a favourite, a new cover), which
+    // mustn't blank the pane or read everything again.
+    val keys = remember(games) { games.map { it.key } }
+    var infos by remember { mutableStateOf<Map<String, GameInfo?>>(emptyMap()) }
+    LaunchedEffect(keys, changes) {
+        val found = HashMap<String, GameInfo?>(games.size * 2)
+        val start = current
+        found[start.key] = vm.findGameInfo(start)
+        infos = infos + found
+        for ((i, g) in games.withIndex()) {
+            if (g.key != start.key) found[g.key] = vm.findGameInfo(g)
+            if (i % 200 == 199) infos = HashMap(found) // big tabs: show what's ready as it goes
+        }
+        infos = found
+    }
 
     Row(Modifier.fillMaxSize().padding(top = 4.dp)) {
         LazyColumn(
@@ -105,7 +124,11 @@ internal fun ListDetailsShelf(
                 )
             }
         }
-        DetailsPane(current, actions, vm, playTime[current.key], Modifier.weight(1f).fillMaxHeight())
+        DetailsPane(
+            current, actions, playTime[current.key], lastPlayed[current.key],
+            info = infos[current.key], infoKnown = infos.containsKey(current.key),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
     }
     RestoreFocus(requester, refocus)
 }
@@ -178,18 +201,17 @@ private fun ListRow(
 
 /** The focused game: cover, proper title, platform · year · genre, a few facts and the start of the description. */
 @Composable
-private fun DetailsPane(game: Game, actions: CardActions, vm: HomeViewModel, playedMs: Long?, modifier: Modifier) {
-    var info by remember { mutableStateOf<GameInfo?>(null) }
-    var infoFor by remember { mutableStateOf<String?>(null) }
-    var lastPlayed by remember { mutableStateOf<Long?>(null) }
-    // Holding ▼ through a long list: only look up the game the list stops on.
-    LaunchedEffect(game.key) {
-        delay(120)
-        info = vm.findGameInfo(game)
-        lastPlayed = vm.lastPlayed(game.key)
-        infoFor = game.key
-    }
-    val shown = info.takeIf { infoFor == game.key }
+private fun DetailsPane(
+    game: Game,
+    actions: CardActions,
+    playedMs: Long?,
+    lastPlayed: Long?,
+    /** The game's info; [infoKnown] false while the tab's info is still being read. */
+    info: GameInfo?,
+    infoKnown: Boolean,
+    modifier: Modifier,
+) {
+    val shown = info
     val platform = PlatformCatalog.byId(game.platformId)
     BoxWithConstraints(modifier.padding(start = 16.dp, end = 32.dp, top = 8.dp, bottom = 16.dp)) {
         // At most half the pane's height tall, so the description has room below.
@@ -218,8 +240,8 @@ private fun DetailsPane(game: Game, actions: CardActions, vm: HomeViewModel, pla
                         buildList {
                             shown?.developer?.let { add("Developer" to it) }
                             shown?.playersText?.let { add("Players" to it) }
-                            add("Play time" to (playedMs?.let(PlayTime::format) ?: if (lastPlayed != null && infoFor == game.key) "Not measured" else "None yet"))
-                            lastPlayed?.takeIf { infoFor == game.key }?.let { add("Last played" to date(it)) }
+                            add("Play time" to (playedMs?.let(PlayTime::format) ?: if (lastPlayed != null) "Not measured" else "None yet"))
+                            lastPlayed?.let { add("Last played" to date(it)) }
                         }.forEach { (label, value) ->
                             Row {
                                 Text(label, color = Lh.colors.textMuted, fontSize = 13.sp, modifier = Modifier.width(88.dp))
@@ -237,7 +259,7 @@ private fun DetailsPane(game: Game, actions: CardActions, vm: HomeViewModel, pla
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 14.dp).weight(1f, fill = false),
                 )
-            } else if (infoFor == game.key) {
+            } else if (infoKnown) {
                 Text(
                     "Select → Details for more about this game.",
                     color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp),

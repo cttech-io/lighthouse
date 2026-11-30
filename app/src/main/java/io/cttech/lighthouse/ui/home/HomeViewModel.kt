@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.io.File
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 /** A game's emulator choice: the [installed] ones, the platform's ([platformDefault]) and the game's own ([chosen], if any). */
@@ -232,6 +233,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun lastPlayed(key: String): Long? = repo.plays.first().firstOrNull { it.gameKey == key }?.lastPlayedAt
+
+    /** When each game was last started from Lighthouse, kept up to date (the list layout reads it on every move). */
+    val lastPlayedAt: StateFlow<Map<String, Long>> = repo.plays.map { list -> list.associate { it.gameKey to it.lastPlayedAt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val gameInfoChanges = gameInfo.changes
 
     // --- Per-game emulator ----------------------------------------------------------------------------
     private val _emulatorFor = MutableStateFlow<Game?>(null)

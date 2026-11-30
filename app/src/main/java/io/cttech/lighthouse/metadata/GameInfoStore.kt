@@ -6,6 +6,7 @@ import io.cttech.lighthouse.library.PlatformCatalog
 import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.system.readIdText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -43,6 +44,10 @@ class GameInfoStore(
     /** Game key -> what Steam or Wikipedia said, or null for "looked, not found". Loaded on first use. */
     private var online: MutableMap<String, GameInfo?>? = null
     private val lock = Mutex()
+    private val _changes = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Goes up whenever stored game info changes (a download, a lookup, a typed name, a delete), so views can re-read. */
+    val changes: kotlinx.coroutines.flow.StateFlow<Int> = _changes
+    private fun changed() = _changes.update { it + 1 }
     /** The last two platforms looked up; PS1's index is a few MB in memory, so no more than that. */
     private val cache = object : LinkedHashMap<String, GameInfoIndex>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, GameInfoIndex>?) = size > 2
@@ -136,6 +141,7 @@ class GameInfoStore(
         lock.withLock {
             if (name.isBlank()) map.remove(game.key) else map[game.key] = name.trim()
             online.remove(game.key)
+            changed()
             runCatching {
                 dir.mkdirs()
                 namesFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v.replace('\t', ' ').replace('\n', ' ')); w.write("\n") } }
@@ -174,6 +180,7 @@ class GameInfoStore(
         val map = onlineEntries()
         lock.withLock {
             map[game.key] = info
+            changed()
             runCatching {
                 dir.mkdirs()
                 onlineFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v?.toLine().orEmpty()); w.write("\n") } }
@@ -231,6 +238,7 @@ class GameInfoStore(
         }.onFailure { Log.w(TAG, "download $platformId failed: ${it.message}") }.getOrDefault(false)
         if (ok && tmp.renameTo(file(platformId))) {
             lock.withLock { cache.remove(platformId) }
+            changed()
             true
         } else {
             tmp.delete()
@@ -253,10 +261,12 @@ class GameInfoStore(
 
     suspend fun delete(platformId: String) = withContext(Dispatchers.IO) {
         lock.withLock { cache.remove(platformId) }
+        changed()
         file(platformId).delete()
     }
 
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        changed()
         lock.withLock { cache.clear(); online = null; names = null }
         dir.listFiles()?.forEach { it.delete() }
     }
