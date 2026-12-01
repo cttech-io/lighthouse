@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-12-01)
 
 **Fixed**
 - **Dreamcast games start in Flycast.** Flycast refused the link Lighthouse gives it ("Storage access failed: Invalid URI"), because it only accepts links from an Android documents provider. Lighthouse's ROM links now come from one, still read-only and limited to the one game being launched. PPSSPP uses the same links and keeps working.
