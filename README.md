@@ -38,6 +38,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - One button to play, using per-emulator launch profiles: **Eden**, **Eden Nightly** and **Lemon** (Switch), **Peanuts Native** (Switch `.nup` games), **DuckStation** (PS1), **ARMSX2** (PS2), **ARMSX3** (PS3), **PPSSPP** (PSP), **Xendroid+** (Xbox 360), **melonDS** (DS), **Azahar** (3DS), **Dolphin** (GameCube, Wii), **Flycast** (Dreamcast), **RetroArch** with PCSX ReARMed (PS1), mGBA (GBA/GBC), Mupen64Plus-Next (N64) and FCEUmm, Snes9x, Genesis Plus GX, Beetle PCE Fast and Stella (the 8- and 16-bit systems), **DroidDeck**, **GameNative**. You can choose the emulator per platform.
 - Clear fixes when something's missing: emulator not installed, no storage permission, RetroArch core not downloaded.
 - [Emulator support table](docs/EMULATORS.md): which emulator each system uses, and which launches have been confirmed on a device.
+- **Help test it:** see [Testing Lighthouse](docs/TESTING.md), especially if you have a handheld other than the Odin 2 Portal.
 - **Play time** per game (optional): how long the game was actually in front, so sleep and switching to other apps don't count. It needs Android's Usage access, which you allow in Settings → Library.
 
 **Covers**

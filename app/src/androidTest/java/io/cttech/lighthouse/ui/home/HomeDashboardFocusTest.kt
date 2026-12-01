@@ -8,7 +8,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -67,14 +67,14 @@ class HomeDashboardFocusTest {
     fun noMemory_focusesTopLeft() {
         show(rememberedKey = null)
 
-        compose.onNodeWithText("favourites game 1").assertIsFocused()
+        compose.onNodeWithContentDescription("favourites game 1").assertIsFocused() // cards expose their title as a description (TalkBack)
     }
 
     @Test
     fun rememberedItemInVisibleRow_isFocused() {
         show(rememberedKey = "favourites|favourites-2")
 
-        compose.onNodeWithText("favourites game 2").assertIsFocused()
+        compose.onNodeWithContentDescription("favourites game 2").assertIsFocused() // cards expose their title as a description (TalkBack)
     }
 
     @Test
@@ -97,7 +97,7 @@ class HomeDashboardFocusTest {
     fun rememberedItemThatNoLongerExists_fallsBackToTopLeft() {
         show(rememberedKey = "recent|gone")
 
-        compose.onNodeWithText("favourites game 1").assertIsFocused()
+        compose.onNodeWithContentDescription("favourites game 1").assertIsFocused() // cards expose their title as a description (TalkBack)
     }
 
     @Test

@@ -1,7 +1,11 @@
 name: Device report
-description: Tell us how Lighthouse works on your handheld, good or bad.
+description: Tell us how Lighthouse works on your handheld, good or bad, and which emulators started from it.
 labels: [device]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! What we most want to know is in [Testing Lighthouse](https://github.com/cttech-io/lighthouse/blob/main/docs/TESTING.md). Short reports are welcome: one emulator that works is useful.
   - type: input
     id: device
     attributes:
@@ -16,11 +20,19 @@ body:
       placeholder: Android 13 (stock)
     validations:
       required: true
+  - type: dropdown
+    id: root
+    attributes:
+      label: Rooted?
+      options: ["No", "Yes (Magisk)", "Yes (KernelSU / APatch / other)", "Don't know"]
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Lighthouse version
-      placeholder: 0.1.3
+      description: Settings → System → About.
+      placeholder: 0.3.2
     validations:
       required: true
   - type: dropdown
@@ -31,7 +43,16 @@ body:
     validations:
       required: true
   - type: textarea
+    id: emulators
+    attributes:
+      label: Games you started from Lighthouse
+      description: One line each. "Reached gameplay" means the game was running, not just the emulator's menu. Homebrew is fine.
+      placeholder: |
+        PS2 · ARMSX2 (1.0.4) · reached gameplay
+        Dreamcast · Flycast (2.7) · opened Flycast's menu instead of the game
+        SNES · RetroArch 1.22 + Snes9x · reached gameplay
+  - type: textarea
     id: notes
     attributes:
-      label: Details
-      description: Controller buttons, screen layout, performance, which emulators you launched. Screenshots welcome.
+      label: Anything else
+      description: Controller buttons that did nothing, screens that didn't fit, slow scrolling, anything confusing. Screenshots welcome.

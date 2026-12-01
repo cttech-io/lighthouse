@@ -66,7 +66,7 @@ Only added when someone asks: Citron / Sudachi (Switch), NetherSX2 (PS2), DraSti
 
 ## Reporting a result
 
-Tried one? Please [open an issue](https://github.com/cttech-io/lighthouse/issues/new) or comment on [#20](https://github.com/cttech-io/lighthouse/issues/20) with:
+Tried one? Please file a [**Device report**](https://github.com/cttech-io/lighthouse/issues/new?template=device_report.yml) (see [Testing Lighthouse](TESTING.md)) or comment on [#20](https://github.com/cttech-io/lighthouse/issues/20) with:
 
 - the system and emulator (and its version),
 - your device and Android version, and whether it's rooted,

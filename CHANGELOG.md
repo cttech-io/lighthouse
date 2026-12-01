@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Testing**
+- **Database upgrades are tested.** A new test builds a database from every version Lighthouse has shipped (1 to 7), fills it like a real library (games, folders, favourites, launches, covers, hidden items, play time), upgrades it to the current version and checks nothing was lost. It runs, with the other on-device tests, on an Android 11 emulator for every change (GitHub Actions "Device tests").
+- **Testing Lighthouse** ([docs/TESTING.md](docs/TESTING.md)) and a better **Device report** form (rooted or not, and a line per game started) for people trying it on other handhelds.
+
 ## 0.3.2 (2026-12-01)
 
 **Fixed**
