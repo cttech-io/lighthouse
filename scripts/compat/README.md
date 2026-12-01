@@ -23,3 +23,15 @@ role); Android's one-time "Viewing full screen" tip swallows the first key press
 README screenshots use made-up games with generated placeholder covers, never real titles or box art:
 `python3 make_kit.py shotkit/Games` (needs Pillow and the Noto Sans fonts) creates ROM-named files with a
 cover image beside each one; push that folder to `/sdcard/Games` on a clean emulator instead of `Games/`.
+
+## Launch checks (docs/EMULATORS.md 🧪 rows)
+
+Free test software instead of games: the 240p Test Suite ([GB/GBA/NES builds](https://github.com/pinobatch/240p-test-mini/releases),
+[other systems](https://sourceforge.net/projects/testsuite240p/files/)), [Checkpoint](https://github.com/BernardoGiordano/Checkpoint/releases)
+(`.3dsx`) and pspautotests' `HelloWorldPSP.pbp` (packed into an ISO as `PSP_GAME/SYSDIR/EBOOT.BIN`, since PPSSPP
+won't open a `.pbp` through a link). Install the emulators' own APKs, push the files to `/sdcard/Games/<System>/`,
+then from HOME: `./launch_tab.sh <port> <tab index> <name> [seconds]` (tab 1 = the first tab after HOME).
+RetroArch cores can be pushed into `/data/user/0/com.retroarch.aarch64/cores/` with `adb root` (owner = the app's uid).
+Between launches, force-stop the previous emulator; an A pressed while RetroArch is still loading makes it hang.
+`./ui.sh <port> dump` lists what's on screen with tap coordinates, `./ui.sh <port> tap "<text>"` taps it.
+

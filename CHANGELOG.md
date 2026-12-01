@@ -3,13 +3,14 @@
 ## Unreleased
 
 **Fixed**
+- **Dreamcast games start in Flycast.** Flycast refused the link Lighthouse gives it ("Storage access failed: Invalid URI"), because it only accepts links from an Android documents provider. Lighthouse's ROM links now come from one, still read-only and limited to the one game being launched. PPSSPP uses the same links and keeps working.
 - **Controllers work from the first press on Android 11 and 12.** These versions start apps in "touch mode", where Lighthouse couldn't put the highlight on anything, so on a fresh start (first-run setup, or HOME after a restart) no button did anything until the screen was touched. Lighthouse now takes focus as soon as the first controller button is pressed.
 - **Small screens (4:3 and square handhelds).** The details page's buttons wrap onto a second line instead of squeezing the last one to nothing (which pushed the facts off the screen), and on small screens the page scrolls, with ▼ going through the description. List + Details gives names half the width there, with a smaller title and cover.
 - **The list shows app icons** for Android apps without a cover, rather than a blank square.
 - **"1 app", not "1 apps"**, and HOME no longer shows a platform tile for an empty Android tab.
 
 **Docs**
-- **Emulator support table** ([docs/EMULATORS.md](docs/EMULATORS.md)): every system's emulator, its game files, and whether the launch has been confirmed on a device.
+- **Emulator support table** ([docs/EMULATORS.md](docs/EMULATORS.md)): every system's emulator, its game files, and whether the launch has been confirmed on a device. Most systems were also checked on an unrooted Android emulator with free test software: NES, SNES, Mega Drive, PC Engine, Dreamcast, 3DS and PSP reach gameplay; GameCube, Wii and DS emulators open the game Lighthouse gives them. PSP `.pbp` files are listed as a known risk.
 
 ## 0.3.1 (2026-11-30)
 

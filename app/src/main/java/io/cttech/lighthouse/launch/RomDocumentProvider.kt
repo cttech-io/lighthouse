@@ -12,8 +12,11 @@ import java.io.FileNotFoundException
 
 /**
  * Read-only ROM links shaped like Android document URIs (content://<authority>/document/<path>), for emulators
- * such as PPSSPP that only accept that shape. Not exported: an emulator can only read the one file it was granted
- * for a launch, and only files under /storage are served (the same scope as the FileProvider in rom_paths.xml).
+ * that only accept that shape: PPSSPP, and Flycast, which also checks the authority is a registered documents
+ * provider (DocumentsContract.isDocumentUri). The manifest registers it as one; that requires exporting it, but
+ * MANAGE_DOCUMENTS keeps it closed to apps, so an emulator can still only read the one file it was granted for a
+ * launch. It has no roots (never in the file picker), and only files under /storage are served (the same scope as
+ * the FileProvider in rom_paths.xml).
  */
 class RomDocumentProvider : ContentProvider() {
     override fun onCreate() = true

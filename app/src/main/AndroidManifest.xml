@@ -119,11 +119,18 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/rom_paths" />
         </provider>
-        <!-- The same ROMs as document-shaped links, for emulators (PPSSPP) that only accept those. -->
+        <!-- The same ROMs as document links, for emulators (PPSSPP, Flycast) that only accept those. A documents
+             provider has to be exported, but MANAGE_DOCUMENTS keeps it closed to apps: an emulator only reaches the
+             one file whose link it was granted for a launch. It has no roots, so it never shows in the file picker. -->
         <provider
             android:name=".launch.RomDocumentProvider"
             android:authorities="${applicationId}.romdocs"
-            android:exported="false"
-            android:grantUriPermissions="true" />
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>
