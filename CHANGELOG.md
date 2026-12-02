@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.5 (2026-12-02)
 
 **Fixed**
 - **No more empty descriptions while moving between platforms in List + Details.** Game info was never downloaded twice, but each tab read it back from storage when opened, and only two platforms' databases stayed unpacked, so switching tabs could leave the description empty for a second or two. Lighthouse now reads your library's game info once, in the background after it starts, and keeps it for the session, shared by every tab; when game info changes it refreshes quietly while still showing what it had.
