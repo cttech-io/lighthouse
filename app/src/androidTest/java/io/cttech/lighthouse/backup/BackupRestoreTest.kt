@@ -111,7 +111,21 @@ class BackupRestoreTest {
         assertEquals(mapOf(newGta to "aethersx2"), after.gameEmulators)
         assertTrue(after.setupDone)
 
-        // The state before the restore was saved first, so the restore can be undone.
-        assertTrue(backups.list().any { it.file.name.endsWith("-${Backups.BEFORE_RESTORE}.zip") })
+        // Nothing had been set up on the new device, so there was nothing to save before restoring.
+        assertTrue(backups.list().none { it.beforeRestore })
+    }
+
+    @Test
+    fun restoringOverASetupSavesItFirst() = runBlocking {
+        val dao = db.library()
+        dao.insertGames(listOf(game(oldGta)))
+        val file = backups.backUp()
+        dao.addFavourite(FavouriteEntity(oldGta, 300)) // set up since that backup
+
+        backups.restore(file)
+
+        assertTrue(dao.favourites().isEmpty())
+        val saved = backups.list().single { it.beforeRestore }
+        assertEquals("1 favourite", saved.summary) // so the restore can be undone
     }
 }
