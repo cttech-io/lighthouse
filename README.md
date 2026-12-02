@@ -6,7 +6,7 @@ An open-source, controller-first game launcher for Android handhelds.
 
 Lighthouse puts your emulated games, Android games, PC games and streaming in one library. Each platform gets its own tab, switched with the shoulder buttons, and a console-style HOME page sits in front of them all. It's built to be driven entirely from a controller. It has **no analytics or tracking**, and needs **no root** (root unlocks a few optional extras).
 
-> **Status:** v0.3.5. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
+> **Status:** v0.3.6. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
 
 ![HOME: favourites and continue playing](docs/screenshots/home.png)
 
@@ -63,10 +63,10 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 | A | Play / select |
 | B | All apps (on a shelf), back (anywhere else) |
 | X | Favourite |
-| Y | Carousel ↔ grid |
+| Y | Switch layout: List + Details, Carousel, Grid |
 | L1 / R1 | Previous / next tab |
 | Start | Settings |
-| Select (or long-press) | Game options: cover, favourite, hide |
+| Select (or long-press) | Game options: details, favourite, collections, emulator, hide |
 | Home | Back to HOME |
 
 Settings → Controls has a Nintendo-style layout that swaps A and B everywhere.
@@ -118,7 +118,7 @@ app/src/main/java/io/cttech/lighthouse/
   library/       platforms, folder detection, ROM scanning, apps, Moonlight, pinned shortcuts
   launch/        launch profiles (assets/launch_profiles.json) and the launcher
   covers/        cover sources (local, libretro, SteamGridDB) and storage
-  metadata/      game info for the details page (libretro database reader and matching)
+  metadata/      game info for the details page (libretro database, Steam, Wikipedia/Wikidata)
   data/db/       Room database; schemas in app/schemas/
   system/        settings, network/Bluetooth/battery, Tailscale, optional root helper
   ui/            HOME, shelves, settings, setup, pop-ups, theming
