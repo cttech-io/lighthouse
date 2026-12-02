@@ -221,7 +221,7 @@ internal fun GameDetailsPage(
                         InfoState.DownloadFailed -> PillButton("Try again", onClick = ::download)
                         InfoState.NotFound -> PillButton("Search by name") { renaming = true }
                         is InfoState.Found -> {
-                            if (canTopUp && !vm.gameInfoAutomatic) PillButton("Full description", onClick = ::download)
+                            if (canTopUp && !vm.gameInfoAutomatic) PillButton(if (found?.description == null) "Get description" else "Full description", onClick = ::download)
                             PillButton("Wrong game?") { renaming = true }
                         }
                         else -> Unit

@@ -47,6 +47,19 @@ data class GameInfo(
     ).joinToString("\t") { escape(it.orEmpty()) }
 
     companion object {
+        // A release name in a region tag: "Grand Theft Auto - Vice City Stories (USA) (v1.03)".
+        private val NAME_LIKE = Regex(
+            """^[^.!?]{1,200}\((?:[^)]*\b(?:USA|Europe|Japan|World|Asia|Korea|China|Taiwan|Australia|Germany|France|Spain|Italy|UK|Brazil|Canada|Netherlands|Sweden|Russia)\b[^)]*)\)(?:\s*[(\[][^)\]]*[)\]])*\s*$""",
+        )
+
+        /**
+         * The libretro database's "description" is often just the game's release name (almost every PSP entry, many
+         * GBA, SNES and DS ones). That's not a description: drop it, so the details page fetches a real one instead.
+         * Checked on reading too, so databases downloaded before this check are cleaned as well.
+         */
+        internal fun realDescription(name: String, description: String?): String? =
+            description?.trim()?.takeIf { it.isNotEmpty() && it != name && !NAME_LIKE.matches(it) }
+
         const val SOURCE_LIBRETRO = "libretro"
         const val SOURCE_STEAM = "steam"
         const val SOURCE_WIKIPEDIA = "wikipedia"
@@ -68,7 +81,7 @@ data class GameInfo(
                 publisher = s("publisher"),
                 players = n("users")?.takeIf { it <= 64 },
                 franchise = s("franchise"),
-                description = s("description"),
+                description = realDescription(name, s("description")),
             ).takeIf { it.hasDetails }
         }
 
@@ -79,7 +92,7 @@ data class GameInfo(
             return GameInfo(
                 name = f[0], romName = o(1), serial = o(2), region = o(3), genre = o(4),
                 year = o(5)?.toIntOrNull(), month = o(6)?.toIntOrNull(), developer = o(7), publisher = o(8),
-                players = o(9)?.toIntOrNull(), franchise = o(10), description = o(11),
+                players = o(9)?.toIntOrNull(), franchise = o(10), description = realDescription(f[0], o(11)),
                 source = f.getOrNull(12)?.ifEmpty { null } ?: SOURCE_LIBRETRO,
             )
         }

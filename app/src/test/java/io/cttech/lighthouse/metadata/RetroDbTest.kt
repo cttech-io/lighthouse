@@ -63,3 +63,19 @@ class RetroDbTest {
         assertEquals(info, GameInfo.fromLine(info.toLine()))
     }
 }
+
+class RealDescriptionTest {
+    @Test fun releaseNamesAreNotDescriptions() {
+        val name = "Grand Theft Auto - Vice City Stories (USA) (v1.03)"
+        assertNull(GameInfo.realDescription(name, name))
+        assertNull(GameInfo.realDescription("x", "Contra III - The Alien Wars (USA)"))
+        assertNull(GameInfo.realDescription("x", "Toukiden Kiwami - Action Taikenban (Japan) (Demo)"))
+        assertNull(GameInfo.fromLine(GameInfo(name, genre = "Action", description = name).toLine())!!.description)
+    }
+
+    @Test fun realDescriptionsStay() {
+        assertEquals("It's the battle of the bounty hunters! (Demo)", GameInfo.realDescription("x", "It's the battle of the bounty hunters! (Demo)"))
+        val prose = "Set in Vice City in 1984, the game follows Vic Vance (USA soldier)."
+        assertEquals(prose, GameInfo.realDescription("x", prose))
+    }
+}
