@@ -161,4 +161,42 @@ interface LibraryDao {
     /** Favourites sort by addedAt, so a chosen order is stored as 0, 1, 2…; ones added later (a timestamp) go after. */
     @Transaction
     suspend fun setFavouriteOrder(keys: List<String>) = keys.forEachIndexed { i, key -> setFavouritePosition(key, i.toLong()) }
+
+    // --- Backup and restore ---------------------------------------------------------------------
+
+    @Query("SELECT * FROM favourites ORDER BY addedAt") suspend fun favourites(): List<FavouriteEntity>
+    @Query("SELECT * FROM plays") suspend fun plays(): List<PlayEntity>
+    @Query("SELECT * FROM sessions ORDER BY startedAt") suspend fun sessions(): List<SessionEntity>
+    @Query("SELECT * FROM hidden ORDER BY hiddenAt") suspend fun hiddenItems(): List<HiddenEntity>
+    @Query("SELECT * FROM collections ORDER BY id") suspend fun collections(): List<CollectionEntity>
+    @Query("SELECT * FROM collection_items ORDER BY addedAt") suspend fun collectionItems(): List<CollectionItemEntity>
+
+    @Query("DELETE FROM favourites") suspend fun clearFavourites()
+    @Query("DELETE FROM plays") suspend fun clearPlays()
+    @Query("DELETE FROM sessions") suspend fun clearSessions()
+    @Query("DELETE FROM covers") suspend fun clearCovers()
+    @Query("DELETE FROM hidden") suspend fun clearHidden()
+    @Query("DELETE FROM collection_items") suspend fun clearCollectionItems()
+    @Query("DELETE FROM collections") suspend fun clearCollections()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertFavourites(rows: List<FavouriteEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertPlays(rows: List<PlayEntity>)
+    @Insert suspend fun insertSessions(rows: List<SessionEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertHidden(rows: List<HiddenEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertCollections(rows: List<CollectionEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertCollectionItems(rows: List<CollectionItemEntity>)
+
+    /**
+     * Replaces everything the user built up (favourites, launches, play time, covers, hidden items, collections) in
+     * one go, so a failed restore leaves the library as it was. Folders and the games list aren't touched.
+     */
+    @Transaction
+    suspend fun restore(
+        favourites: List<FavouriteEntity>, plays: List<PlayEntity>, sessions: List<SessionEntity>, covers: List<CoverEntity>,
+        hidden: List<HiddenEntity>, collections: List<CollectionEntity>, items: List<CollectionItemEntity>,
+    ) {
+        clearFavourites(); clearPlays(); clearSessions(); clearCovers(); clearHidden(); clearCollectionItems(); clearCollections()
+        insertFavourites(favourites); insertPlays(plays); insertSessions(sessions); putCovers(covers)
+        insertHidden(hidden); insertCollections(collections); insertCollectionItems(items)
+    }
 }

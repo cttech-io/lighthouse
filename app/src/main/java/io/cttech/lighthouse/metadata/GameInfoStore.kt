@@ -164,7 +164,7 @@ class GameInfoStore(
                 // Lookups got better since these answers were saved: ask again once for what wasn't found, and for
                 // PSP / DS games, whose Wikipedia article was picked with the two platforms mixed up (before 0.3.4).
                 // Version 3 (0.3.6): Wikipedia is also searched under libretro's name for the game.
-                val version = File(dir, "online.version")
+                val version = File(dir, ONLINE_VERSION_FILE)
                 if (onlineFile.isFile && runCatching { version.readText().trim() }.getOrNull() != ONLINE_VERSION) {
                     map.entries.removeAll { (key, info) ->
                         info == null || (GameInfo.SOURCE_WIKIPEDIA in info.source && (key.startsWith("psp|") || key.startsWith("nds|")))
@@ -294,6 +294,36 @@ class GameInfoStore(
         dir.listFiles()?.forEach { it.delete() }
     }
 
+    /** For a backup: the names typed with Search by name. */
+    suspend fun typedNames(): Map<String, String> = nameEntries().toMap()
+
+    /** For a backup: what Steam and Wikipedia said (and its format version). Platform databases are downloaded again instead. */
+    fun onlineFiles(): List<File> = listOf(onlineFile, File(dir, ONLINE_VERSION_FILE)).filter { it.isFile }
+
+    /**
+     * Restores a backup's game info: [names] typed, and [onlineFiles] (by name, from [onlineFiles]) with every game key
+     * moved by [mapKey]. Replaces what's there. Lighthouse restarts after a restore, but the caches are dropped anyway.
+     */
+    suspend fun restore(names: Map<String, String>, onlineFiles: Map<String, ByteArray>, mapKey: (String) -> String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            online = null; this@GameInfoStore.names = null
+            dir.mkdirs()
+            namesFile.bufferedWriter().use { w ->
+                names.forEach { (k, v) -> w.write(mapKey(k)); w.write("\t"); w.write(v.replace('\t', ' ').replace('\n', ' ')); w.write("\n") }
+            }
+            onlineFile.delete(); File(dir, ONLINE_VERSION_FILE).delete()
+            for ((name, bytes) in onlineFiles) when (name) {
+                onlineFile.name -> onlineFile.bufferedWriter().use { w ->
+                    bytes.toString(Charsets.UTF_8).lineSequence().filter { it.isNotEmpty() }.forEach { line ->
+                        w.write(mapKey(line.substringBefore('\t'))); if ('\t' in line) { w.write("\t"); w.write(line.substringAfter('\t')) }; w.write("\n")
+                    }
+                }
+                ONLINE_VERSION_FILE -> File(dir, ONLINE_VERSION_FILE).writeBytes(bytes)
+            }
+        }
+        changed()
+    }
+
     private fun file(platformId: String) = File(dir, "$platformId$SUFFIX")
 
     private fun fetch(url: String, to: File, onProgress: (Float) -> Unit): Boolean {
@@ -326,6 +356,7 @@ class GameInfoStore(
     }
 
     companion object {
+        private const val ONLINE_VERSION_FILE = "online.version"
         private const val TAG = "LighthouseGameInfo"
         private const val SUFFIX = ".tsv.gz"
         /** [Downloaded.platformId] of the per-game Steam / Wikipedia lookups. */

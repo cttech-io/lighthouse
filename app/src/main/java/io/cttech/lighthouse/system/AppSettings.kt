@@ -367,6 +367,56 @@ class AppSettings(context: Context) {
         changed()
     }
 
+    // --- Backup -----------------------------------------------------------------------------------
+
+    /** A backup once a week (Settings → System), kept in Lighthouse/backups/. Off until chosen. */
+    var autoBackup by mutableStateOf(prefs.getBoolean(KEY_AUTO_BACKUP, false))
+        private set
+
+    fun updateAutoBackup(on: Boolean) {
+        autoBackup = on
+        prefs.edit().putBoolean(KEY_AUTO_BACKUP, on).apply()
+    }
+
+    /** When the last backup (automatic or not) was saved; 0 = never. */
+    var lastBackupAt by mutableStateOf(prefs.getLong(KEY_LAST_BACKUP, 0L))
+        private set
+
+    fun markBackedUp(at: Long) {
+        lastBackupAt = at
+        prefs.edit().putLong(KEY_LAST_BACKUP, at).apply()
+    }
+
+    /** Every preference worth carrying to another device; not setup progress or per-device bookkeeping. */
+    fun exportForBackup(): Map<String, Any> =
+        prefs.all.filterKeys { it !in NOT_BACKED_UP }.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+
+    /**
+     * Replaces the backed-up preferences with [values] (what isn't in them goes back to its default). Settings that
+     * name games are moved onto this device's games with [mapKey]. Written synchronously: Lighthouse restarts next.
+     */
+    fun importFromBackup(values: Map<String, Any>, mapKey: (String) -> String) {
+        val edit = prefs.edit()
+        prefs.all.keys.filter { it !in NOT_BACKED_UP }.forEach { edit.remove(it) }
+        for ((k, v) in values) {
+            if (k in NOT_BACKED_UP) continue
+            when (v) {
+                is String -> edit.putString(k, if (k in GAME_KEYED) remapJsonKeys(v, mapKey) else v)
+                is Boolean -> edit.putBoolean(k, v)
+                is Int -> edit.putInt(k, v)
+                is Long -> edit.putLong(k, v)
+                is Float -> edit.putFloat(k, v)
+                is Set<*> -> edit.putStringSet(k, v.map { it.toString() }.toSet())
+            }
+        }
+        edit.commit()
+    }
+
+    private fun remapJsonKeys(json: String, mapKey: (String) -> String): String = runCatching {
+        val o = JSONObject(json)
+        JSONObject().apply { o.keys().forEach { put(mapKey(it), o.get(it)) } }.toString()
+    }.getOrDefault(json)
+
     init { Root.enabled = rootExtrasEnabled }
 
     private inline fun <reified E : Enum<E>> enumPref(key: String, default: E): E =
@@ -412,6 +462,14 @@ class AppSettings(context: Context) {
         const val KEY_HOME_ORDER = "home_section_order"
         const val KEY_HOME_HIDDEN = "home_sections_hidden"
         const val KEY_HOME_STATS = "home_stats"
+        const val KEY_AUTO_BACKUP = "auto_backup"
+        const val KEY_LAST_BACKUP = "last_backup_at"
+
+        /** Kept out of backups: setup progress, one-time notices and offers, and when this device last backed up. */
+        val NOT_BACKED_UP = setOf(KEY_SETUP_DONE, KEY_SETUP_STEP, KEY_CORE_HINTS, KEY_COVER_OFFERED, KEY_LAST_BACKUP, KEY_HAPTICS)
+
+        /** JSON maps keyed by game: moved onto the restoring device's games. */
+        val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES)
     }
 }
 

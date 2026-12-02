@@ -36,6 +36,11 @@ class LighthouseApp : Application() {
         })
     }
 
+    /** Backup and restore (Settings → System). */
+    val backups by lazy {
+        io.cttech.lighthouse.backup.Backups(this, db.library(), settings, gameInfo, { repository.storageRoots() }, { FlavorStorage.hasAccess(this) })
+    }
+
     /** Automatic game info: whatever the library still lacks (platform databases, Steam lookups). */
     suspend fun fetchAllGameInfo() {
         val dao = db.library()

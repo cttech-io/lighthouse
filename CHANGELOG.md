@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Backup and restore** (Settings → System → Backup). One file holds your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info. It's saved in `Lighthouse/backups/` on internal storage, now or once a week (the newest 4 weekly ones are kept). Restore lists backups there on any storage and in `Download/`. Games are matched by platform and file name, so a backup fits a new device, a reset or games moved to another card; your current setup is backed up before a restore replaces it.
+
+**Fixed**
+- The privacy note in Settings → System → About now lists everything Lighthouse can go online for (game info, libretro box art from GitHub), not just covers.
+
 ## 0.3.6 (2026-12-02)
 
 **Fixed**

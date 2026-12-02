@@ -55,6 +55,10 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Can be your **default Home app**: Back never leaves Lighthouse, and the Home button always returns to HOME.
 - Themes: four built in, or [write your own](docs/THEMES.md) with a `theme.json` and background images.
 
+**Backup and restore**
+- One file with your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info (Settings → System → Backup), saved in `Lighthouse/backups/`. Optionally once a week.
+- Restore it on a new device, after a reset or a card swap: games are matched by platform and file name, so they can be in different folders or on a different SD card. Your current setup is backed up first.
+
 ## Controls
 
 | Button | Action |
@@ -83,7 +87,7 @@ To check a download, see [Verifying a release](SECURITY.md#verifying-a-release).
 
 ## Privacy
 
-Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro, and SteamGridDB with your own key) or game info (a platform's libretro database from GitHub, for Android and PC games the Steam store, and for games neither knows Wikipedia and Wikidata; Steam and Wikipedia are sent the game's name). Game info is only fetched when you press Get game info on a details page, or for the whole library if you choose Automatically in Settings → Covers. "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open.
+Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro, and SteamGridDB with your own key) or game info (a platform's libretro database from GitHub, for Android and PC games the Steam store, and for games neither knows Wikipedia and Wikidata; Steam and Wikipedia are sent the game's name). Game info is only fetched when you press Get game info on a details page, or for the whole library if you choose Automatically in Settings → Covers. "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open. Backups are files on your own storage; nothing is uploaded, and a backup includes your SteamGridDB key if you added one.
 
 If Lighthouse crashes, it saves a crash report on the device and asks about it the next time it opens. Nothing is sent automatically: you can read the report, then send it yourself (a pre-filled GitHub issue, an email to lighthouse@cttech.io from your own email app, or the share sheet), or delete it. File paths under shared storage are removed from the report. The latest one stays in Settings → System → About until you delete it.
 
@@ -117,6 +121,7 @@ CI builds both flavours and fails if the `play` APK ever requests `MANAGE_EXTERN
 app/src/main/java/io/cttech/lighthouse/
   library/       platforms, folder detection, ROM scanning, apps, Moonlight, pinned shortcuts
   launch/        launch profiles (assets/launch_profiles.json) and the launcher
+  backup/        backup and restore (one zip; games re-matched by platform + file name)
   covers/        cover sources (local, libretro, SteamGridDB) and storage
   metadata/      game info for the details page (libretro database, Steam, Wikipedia/Wikidata)
   data/db/       Room database; schemas in app/schemas/

@@ -1,0 +1,117 @@
+package io.cttech.lighthouse.backup
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.cttech.lighthouse.data.db.CollectionEntity
+import io.cttech.lighthouse.data.db.CollectionItemEntity
+import io.cttech.lighthouse.data.db.CoverEntity
+import io.cttech.lighthouse.data.db.FavouriteEntity
+import io.cttech.lighthouse.data.db.GameEntity
+import io.cttech.lighthouse.data.db.GameKind
+import io.cttech.lighthouse.data.db.HiddenEntity
+import io.cttech.lighthouse.data.db.LighthouseDatabase
+import io.cttech.lighthouse.data.db.SessionEntity
+import io.cttech.lighthouse.metadata.GameInfoStore
+import io.cttech.lighthouse.system.AppSettings
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * A whole backup and restore, as when moving to a new device: the games are on a different card there, the
+ * library has been changed since, and everything the user set up comes back attached to the right games.
+ */
+@RunWith(AndroidJUnit4::class)
+class BackupRestoreTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var db: LighthouseDatabase
+    private lateinit var backups: Backups
+    private lateinit var settings: AppSettings
+    private val roots = File(context.cacheDir, "backup-test-roots")
+
+    private val oldGta = "ps2|/storage/1234-ABCD/Games/PS2/GTA San Andreas.iso"
+    private val newGta = "ps2|/storage/9876-FEDC/PS2/GTA San Andreas.iso"
+    private val chrome = "android|com.android.chrome"
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(context, LighthouseDatabase::class.java).build()
+        settings = AppSettings(context)
+        backups = Backups(context, db.library(), settings, GameInfoStore(context), { listOf(roots) }, { false })
+        backups.folder().deleteRecursively()
+        File(context.filesDir, "covers").deleteRecursively()
+        File(context.filesDir, "gameinfo").deleteRecursively()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        backups.folder().deleteRecursively()
+        roots.deleteRecursively()
+        context.getSharedPreferences("lighthouse_settings", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    private fun game(key: String) = GameEntity(
+        platformId = key.substringBefore('|'), kind = if (key.startsWith("android")) GameKind.APP else GameKind.ROM, locator = key.substringAfter('|'),
+        title = "x", sortTitle = "x", sizeBytes = 1, modifiedAt = 1, addedAt = 1,
+    )
+
+    @Test
+    fun movesTheWholeSetupToANewDevice() = runBlocking {
+        val dao = db.library()
+        // The old device.
+        dao.insertGames(listOf(game(oldGta), game(chrome)))
+        dao.addFavourite(FavouriteEntity(oldGta, 300))
+        dao.recordLaunch(oldGta, 400)
+        dao.insertSession(SessionEntity(gameKey = oldGta, packageName = "com.armsx2", startedAt = 700, endedAt = 800, playedMs = 90_000))
+        val image = File(context.filesDir, "covers").apply { mkdirs() }.resolve("gta-1.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        dao.putCover(CoverEntity(oldGta, image.absolutePath, "libretro", 500))
+        dao.hide(HiddenEntity(chrome, 600))
+        dao.insertCollections(listOf(CollectionEntity(7, "Open world", 10)))
+        dao.addToCollection(CollectionItemEntity(7, oldGta, 11))
+        settings.updateTheme("midnight")
+        settings.updateGameEmulator(oldGta, "aethersx2")
+        settings.updateSetupDone(true)
+
+        val file = backups.backUp()
+        assertTrue(file.isFile)
+        assertEquals(listOf(file.name), backups.list().map { it.file.name })
+
+        // The new device: the game is on another card, nothing is set up yet, and setup has just run.
+        dao.restore(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        dao.deleteGames(dao.allGames().map { it.id })
+        dao.insertGames(listOf(game(newGta), game(chrome)))
+        image.delete()
+        context.getSharedPreferences("lighthouse_settings", Context.MODE_PRIVATE).edit().clear().putBoolean("setup_done", true).commit()
+
+        val restored = backups.restore(file)
+        assertEquals(Backups.Restored(games = 2, missing = 0), restored)
+
+        assertEquals(listOf(newGta), dao.favourites().map { it.gameKey })
+        assertEquals(listOf(newGta to 1), dao.plays().map { it.gameKey to it.launchCount })
+        assertEquals(listOf(newGta to 90_000L), dao.observePlayTime().first().map { it.gameKey to it.playedMs })
+        assertEquals(listOf(chrome), dao.observeHidden().first())
+        assertEquals(listOf("Open world"), dao.collections().map { it.name })
+        assertEquals(listOf(7L to newGta), dao.collectionItems().map { it.collectionId to it.gameKey })
+        val cover = dao.covers().single()
+        assertEquals(newGta, cover.gameKey)
+        assertTrue(File(cover.path).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+
+        // Settings are read again after the restart Lighthouse does after a restore.
+        val after = AppSettings(context)
+        assertEquals("midnight", after.themeId)
+        assertEquals(mapOf(newGta to "aethersx2"), after.gameEmulators)
+        assertTrue(after.setupDone)
+
+        // The state before the restore was saved first, so the restore can be undone.
+        assertTrue(backups.list().any { it.file.name.endsWith("-${Backups.BEFORE_RESTORE}.zip") })
+    }
+}

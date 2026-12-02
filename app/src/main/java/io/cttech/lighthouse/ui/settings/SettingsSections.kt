@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -788,6 +790,68 @@ internal fun SystemSection(vm: HomeViewModel, info: HomeViewModel.SettingsInfo, 
     SettingRow("Run setup again", null, note = "The first-run walkthrough: folders, emulators, covers, look, Home app.", onClick = onRunSetup)
 }
 
+/**
+ * Backup and restore: one file with the whole setup (settings, favourites, collections, hidden items, play time,
+ * emulator choices, covers, game info), for a new device, a reset or an SD card swap.
+ */
+@Composable
+internal fun BackupSection(vm: HomeViewModel, hasAccess: Boolean) {
+    val settings = LocalAppSettings.current
+    val overlay = LocalOverlayHost.current
+    val state by vm.backup.collectAsState()
+    val restoreRow = remember { FocusRequester() }
+    LaunchedEffect(Unit) { vm.refreshBackups() }
+    fun date(t: Long) = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(t))
+    SectionTitle("Backup")
+    SettingRow(
+        "Back up now",
+        state.busy ?: if (settings.lastBackupAt == 0L) "Never" else date(settings.lastBackupAt),
+        note = "Saves your settings, favourites, collections, hidden items, play time, emulator choices, covers and game info " +
+            "in one file in " + (if (hasAccess) "Lighthouse/backups/ on internal storage" else "Lighthouse's own folder (Android/data), which is deleted with the app") +
+            ". Copy it to your SD card or another device to take your setup with you. It includes your SteamGridDB key, if you added one.",
+    ) { vm.backUpNow() }
+    state.message?.let { Note(it) }
+    ToggleRow(
+        "Back up every week",
+        settings.autoBackup,
+        note = "Saves a backup once a week, in the same folder. The newest 4 weekly backups are kept; ones you make yourself are never deleted.",
+    ) { settings.updateAutoBackup(it) }
+    SettingRow(
+        "Restore a backup",
+        when { !state.listed -> "…"; state.found.isEmpty() -> "None found"; else -> "${state.found.size} found" },
+        Modifier.focusRequester(restoreRow),
+        enabled = state.busy == null,
+        note = "Backups in Lighthouse/backups/ on any storage, or in Download/. Restoring replaces this device's setup with the backup's, " +
+            "after saving a backup of the current one. Games are matched by platform and file name, so they can be in different folders or on a different card.",
+    ) {
+        if (state.found.isEmpty()) return@SettingRow
+        overlay.show(restoreRow) {
+            var armed by remember { mutableStateOf<io.cttech.lighthouse.backup.Backups.Found?>(null) }
+            OptionPicker(
+                title = "Restore a backup",
+                options = state.found,
+                selected = null,
+                label = { f ->
+                    when {
+                        f.newer -> "${date(f.createdAt)} · needs a newer Lighthouse"
+                        armed == f -> "Press A again to restore"
+                        else -> date(f.createdAt) + if (f.automatic) " · weekly" else ""
+                    }
+                },
+                detail = { f -> listOf(f.device, f.appVersion.takeIf { it.isNotEmpty() }?.let { "Lighthouse $it" }, f.summary).filterNot { it.isNullOrEmpty() }.joinToString(" · ") },
+                onPick = { f ->
+                    when {
+                        f.newer -> Unit
+                        armed == f -> { overlay.close(); vm.restoreBackup(f) }
+                        else -> armed = f
+                    }
+                },
+                onClose = overlay::close,
+            )
+        }
+    }
+}
+
 /** The exit node the Network panel offers (Tailscale can't be asked for its list). Only when Tailscale is installed. */
 @Composable
 private fun TailscaleSettings() {
@@ -834,15 +898,18 @@ internal fun AboutSection(first: Modifier = Modifier) {
     CrashReportRow()
     SectionTitle("Privacy")
     Note(
-        "No analytics, no tracking, no accounts. Lighthouse only goes online for cover art:\n" +
+        "No analytics, no tracking, no accounts. Lighthouse only goes online for covers and game info:\n" +
+            "• libretro box art, fetched by ROM file name (libretro's servers and GitHub).\n" +
             "• SteamGridDB (with your own key): game names are searched to find covers.\n" +
-            "• thumbnails.libretro.com: box art fetched by ROM file name.\n" +
-            "This happens only when you allow it (Settings → Covers, or the \"find covers?\" prompt). Everything else stays on the device.\n" +
+            "• Game info: platform databases from libretro on GitHub; for Android and PC games the Steam store, and Wikipedia " +
+            "and Wikidata for games neither knows (they're sent the game's name).\n" +
+            "This happens only when you ask, or when you turn on the automatic options in Settings → Covers. Everything else stays on the device.\n" +
             "• \"Send from phone\" (Settings → Covers) opens a one-time HTTPS page on your own Wi-Fi while its QR code is showing, and closes once the key arrives.\n" +
             "• Crash reports are saved on the device and never sent automatically. After a crash Lighthouse asks; you can send one yourself " +
             "(GitHub, email or the share sheet), and you see it first.\n" +
             "• Play time (with Usage access, Settings → Library) is worked out from when the game's app was in front. Only games " +
-            "started from Lighthouse are counted, and the hours stay on the device.",
+            "started from Lighthouse are counted, and the hours stay on the device.\n" +
+            "• Backups (Settings → System) are files on your own storage. Nothing is uploaded.",
     )
 }
 

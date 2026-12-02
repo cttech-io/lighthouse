@@ -182,7 +182,7 @@ fun SettingsScreen(
                                 SettingsTab.Emulators -> EmulatorsSection(vm, info.rootAvailable, firstMod)
                                 SettingsTab.Covers -> CoversSection(vm, firstMod)
                                 SettingsTab.Controls -> ControlsSection(firstMod)
-                                SettingsTab.System -> { SystemSection(vm, info, onRunSetup, firstMod); AboutSection() }
+                                SettingsTab.System -> { SystemSection(vm, info, onRunSetup, firstMod); BackupSection(vm, info.storageAccess); AboutSection() }
                             }
                         }
                     }

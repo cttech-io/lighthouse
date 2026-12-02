@@ -424,8 +424,61 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }.flowOn(kotlinx.coroutines.Dispatchers.Default) // build state off the main thread
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeState())
 
+    // --- Backup and restore (Settings → System) ----------------------------------------------------
+
+    private val backups = (app as LighthouseApp).backups
+
+    /** What the Backup rows show: work in progress, the last result, and the backups found on the device. */
+    data class BackupState(
+        val busy: String? = null,
+        val message: String? = null,
+        val found: List<io.cttech.lighthouse.backup.Backups.Found> = emptyList(),
+        val listed: Boolean = false,
+    )
+
+    private val _backup = MutableStateFlow(BackupState())
+    val backup: StateFlow<BackupState> = _backup
+
+    fun refreshBackups() {
+        viewModelScope.launch {
+            val found = runCatching { backups.list() }.getOrDefault(emptyList())
+            _backup.update { it.copy(found = found, listed = true) }
+        }
+    }
+
+    fun backUpNow() {
+        if (_backup.value.busy != null) return
+        _backup.update { it.copy(busy = "Saving…", message = null) }
+        viewModelScope.launch {
+            val result = runCatching { backups.backUp() }
+            val message = result.fold(
+                { "Saved: ${it.name} in ${it.parentFile?.path.orEmpty().removePrefix("/storage/emulated/0/").removePrefix("/storage/emulated/0")}" },
+                { "Couldn't save the backup: ${it.message ?: it.javaClass.simpleName}" },
+            )
+            _backup.update { it.copy(busy = null, message = message) }
+            refreshBackups()
+        }
+    }
+
+    /** Restores [found], then restarts Lighthouse so everything is read again. */
+    fun restoreBackup(found: io.cttech.lighthouse.backup.Backups.Found) {
+        if (_backup.value.busy != null || found.newer) return
+        _backup.update { it.copy(busy = "Restoring…", message = null) }
+        viewModelScope.launch {
+            runCatching { backups.restore(found.file) }
+                .onSuccess { r ->
+                    val missing = if (r.missing == 0) "" else " ${r.missing} of its ${r.games} games aren't on this device; they'll pick up their data if they're added with the same file name."
+                    _backup.update { it.copy(busy = "Restored.$missing Restarting…") }
+                    kotlinx.coroutines.delay(if (r.missing == 0) 1500 else 5000)
+                    io.cttech.lighthouse.backup.Backups.restart(getApplication())
+                }
+                .onFailure { e -> _backup.update { it.copy(busy = null, message = "Couldn't restore it: ${e.message ?: e.javaClass.simpleName}. Nothing was changed.") } }
+        }
+    }
+
     /** Called from Activity.onResume: re-check permission (it may have just been granted) and rescan. */
     fun onResume() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { backups.backUpIfDue() }
         repo.finishSessions()
         reloadThemes()
         prefs.update { it.copy(hasAccess = repo.hasStorageAccess()) }
