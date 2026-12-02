@@ -67,6 +67,8 @@ class HomeDashboardFocusTest {
     fun noMemory_focusesTopLeft() {
         show(rememberedKey = null)
 
+        // Focus is restored over a few frames (FocusOnAppear), and the first can be slow (a font loading).
+        compose.waitUntil(5_000) { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("favourites game 1").assertIsFocused() // cards expose their title as a description (TalkBack)
     }
 
@@ -74,6 +76,8 @@ class HomeDashboardFocusTest {
     fun rememberedItemInVisibleRow_isFocused() {
         show(rememberedKey = "favourites|favourites-2")
 
+        // Focus is restored over a few frames (FocusOnAppear), and the first can be slow (a font loading).
+        compose.waitUntil(5_000) { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("favourites game 2").assertIsFocused() // cards expose their title as a description (TalkBack)
     }
 
