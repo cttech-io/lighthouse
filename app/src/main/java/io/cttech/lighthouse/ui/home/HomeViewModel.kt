@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.io.File
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.map
 import java.util.Locale
 
@@ -238,6 +241,39 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val lastPlayedAt: StateFlow<Map<String, Long>> = repo.plays.map { list -> list.associate { it.gameKey to it.lastPlayedAt } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val gameInfoChanges = gameInfo.changes
+
+    // --- Game info for the list layout: read once per session and shared by every tab ---------------------------
+    private val _gameInfos = MutableStateFlow<Map<String, io.cttech.lighthouse.metadata.GameInfo?>>(emptyMap())
+    /**
+     * Game key -> its stored game info (null: none), for games read so far. Reading a platform's info means
+     * unpacking its whole database, so it's done once per session and kept, not again on every tab visit.
+     */
+    val gameInfos: StateFlow<Map<String, io.cttech.lighthouse.metadata.GameInfo?>> = _gameInfos
+    /** Game key -> the store's change count when it was read; older ones are read again (still shown meanwhile). */
+    private val infoReadAt = HashMap<String, Int>()
+    private val infoLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Reads, in the background, the info for [games] not read yet or out of date, [first] first. */
+    fun loadGameInfo(games: List<Game>, first: Game? = null) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val version = gameInfo.changes.value
+            val batch = HashMap<String, io.cttech.lighthouse.metadata.GameInfo?>()
+            var read = 0
+            for (g in (listOfNotNull(first) + games).distinctBy { it.key }) {
+                // One game per turn of the lock (it's first come, first served): a tab opened while the whole
+                // library is being read waits for one game at most, not for the rest of the library.
+                infoLock.withLock {
+                    if (infoReadAt[g.key] == version) return@withLock
+                    batch[g.key] = gameInfo.find(g)
+                    infoReadAt[g.key] = version
+                    read++
+                }
+                // The first (focused) game at once, then every hundred: big libraries fill in as they go.
+                if (batch.isNotEmpty() && (read == 1 || batch.size >= 100)) { val done = HashMap(batch); _gameInfos.update { it + done }; batch.clear() }
+            }
+            if (batch.isNotEmpty()) _gameInfos.update { it + batch }
+        }
+    }
 
     // --- Per-game emulator ----------------------------------------------------------------------------
     private val _emulatorFor = MutableStateFlow<Game?>(null)
@@ -469,6 +505,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onHomeFocused(itemKey: String) = prefs.update {
         val mem = FocusMemory(itemKey, 0)
         if (it.focusByTab[HomeTab.Home.key] == mem) it else it.copy(focusByTab = it.focusByTab + (HomeTab.Home.key to mem))
+    }
+
+    // Last in the class, so everything above exists: read the library's stored game info once, in the background,
+    // as soon as the library is loaded, and again (quietly, keeping what's shown) when stored info changes.
+    init {
+        viewModelScope.launch {
+            val library = state.first { it.loaded }.library
+            if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { gameInfo.downloaded().isNotEmpty() }) loadGameInfo(library)
+        }
+        viewModelScope.launch {
+            // A download, a lookup or a typed name: re-read once things settle (automatic game info changes a lot).
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            gameInfo.changes.drop(1).debounce(1_500).collect { loadGameInfo(state.value.library) }
+        }
     }
 }
 

@@ -85,24 +85,12 @@ internal fun ListDetailsShelf(
     var focused by remember { mutableIntStateOf(initialFocus) }
     val current = games.getOrNull(focused) ?: games.first()
     val lastPlayed by vm.lastPlayedAt.collectAsStateWithLifecycle()
-    // Game info for the whole tab, read once in the background (focused game first) and kept while the tab is
-    // shown, so moving through the list never waits or flickers. Re-read when stored game info changes.
-    val changes by vm.gameInfoChanges.collectAsStateWithLifecycle()
-    // Keyed on the games' keys: the list is rebuilt on every library update (a favourite, a new cover), which
-    // mustn't blank the pane or read everything again.
+    // Game info from the session's shared memory (HomeViewModel.gameInfos): usually already read when Lighthouse
+    // started, so the pane fills at once. Anything missing is read in the background, the focused game first.
+    // Keyed on the games' keys: the list is rebuilt on every library update (a favourite, a new cover).
     val keys = remember(games) { games.map { it.key } }
-    var infos by remember { mutableStateOf<Map<String, GameInfo?>>(emptyMap()) }
-    LaunchedEffect(keys, changes) {
-        val found = HashMap<String, GameInfo?>(games.size * 2)
-        val start = current
-        found[start.key] = vm.findGameInfo(start)
-        infos = infos + found
-        for ((i, g) in games.withIndex()) {
-            if (g.key != start.key) found[g.key] = vm.findGameInfo(g)
-            if (i % 200 == 199) infos = HashMap(found) // big tabs: show what's ready as it goes
-        }
-        infos = found
-    }
+    val infos by vm.gameInfos.collectAsStateWithLifecycle()
+    LaunchedEffect(keys) { vm.loadGameInfo(games, current) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // Small handhelds (4:3 at ~430dp wide, square ones): half the width for names, so they aren't cut to a word.
