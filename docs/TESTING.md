@@ -17,7 +17,7 @@ Use your controller only, if you can; Lighthouse is meant to work without touchi
 2. **Starting games.** For each emulator you use, start a game from Lighthouse. Does it reach gameplay, or stop at the emulator's menu or an error? The [support table](EMULATORS.md) lists what's been checked; the 🟡 rows are the ones we most need.
 3. **Your screen.** Do HOME, a platform tab (press **Y** to try Carousel, Grid and List), a game's details page (**Select → Details**) and Settings (**Start**) fit, with nothing cut off?
 4. **Your controller.** Do the button hints at the bottom match the buttons you press? Does **B** always go back?
-5. **Backup and restore** (Settings → System → Backup): back up, change something, restore. On a second device, or after moving your games to another folder or card, do your favourites and covers come back?
+5. **Backup and restore** (Settings → System → Backup): back up, change something, restore. Setup's Backup step offers the backups it finds too. On a second device, or after moving your games to another folder or card, do your favourites and covers come back?
 6. **Anything that feels wrong**: slow scrolling, focus getting lost, confusing wording.
 
 ## Reporting

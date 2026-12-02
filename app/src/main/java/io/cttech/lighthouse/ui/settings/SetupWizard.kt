@@ -54,7 +54,7 @@ import io.cttech.lighthouse.ui.components.refocusWhenLost
 import io.cttech.lighthouse.ui.components.trapFocus
 import io.cttech.lighthouse.ui.home.HomeViewModel
 
-private val Steps = listOf("Welcome", "Your games", "Emulators", "Covers", "Look & buttons", "Home app")
+private val Steps = listOf("Welcome", "Your games", "Backup", "Emulators", "Covers", "Look & buttons", "Home app")
 
 /**
  * First-run setup (also Settings → System → Run setup again). Auto-detects, then asks you to confirm:
@@ -66,6 +66,8 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
     val settings = io.cttech.lighthouse.system.LocalAppSettings.current
     var step by remember { mutableIntStateOf(settings.setupStep.coerceIn(0, Steps.lastIndex)) }
     LaunchedEffect(step) { settings.setupStep = step }
+    // Looked for early, so the Backup step's list is ready when it's reached.
+    LaunchedEffect(Unit) { vm.refreshBackups() }
     fun finish() { settings.setupStep = 0; onFinish() }
     val overlay = remember { OverlayHost() }
     val info by vm.settingsInfo.collectAsStateWithLifecycle()
@@ -98,8 +100,8 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
         ) {
             Column(Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    // All six steps fit from ~980dp; smaller screens show "Step 2 of 6 · Your games".
-                    val all = maxWidth >= 980.dp
+                    // All seven steps fit from ~1100dp; smaller screens show "Step 2 of 7 · Your games".
+                    val all = maxWidth >= 1100.dp
                     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = if (all) 24.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Lighthouse setup", color = Lh.colors.text, fontSize = if (all) 20.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Spacer(Modifier.width(if (all) 20.dp else 14.dp))
@@ -147,17 +149,22 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
                                     LibraryAppsSection(vm, library, info.storageAccess)
                                 }
                                 2 -> {
+                                    Title("Backup")
+                                    // Restored settings bring back emulators, covers and looks, so only the Home app step is left.
+                                    SetupBackupSection(vm, first) { settings.setupStep = last }
+                                }
+                                3 -> {
                                     Title("Emulators")
                                     Note("The emulator each platform uses. If one's missing, install it and come back; Lighthouse notices.")
                                     EmulatorsSection(vm, info.rootAvailable, firstMod)
                                     MagiskGrantRow(vm, info)
                                 }
-                                3 -> {
+                                4 -> {
                                     Title("Covers")
                                     CoversSection(vm, firstMod, full = false)
                                     SettingRow("Find covers now", null, note = "Runs in the background; you can carry on.") { vm.covers.findMissing() }
                                 }
-                                4 -> {
+                                5 -> {
                                     Title("Look & buttons")
                                     ThemeSection(themes, firstMod)
                                     FontRow()

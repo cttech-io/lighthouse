@@ -835,7 +835,7 @@ internal fun BackupSection(vm: HomeViewModel, hasAccess: Boolean) {
                     when {
                         f.newer -> "${date(f.createdAt)} · needs a newer Lighthouse"
                         armed == f -> "Press A again to restore"
-                        else -> date(f.createdAt) + if (f.automatic) " · weekly" else ""
+                        else -> date(f.createdAt) + f.kindLabel
                     }
                 },
                 detail = { f -> listOf(f.device, f.appVersion.takeIf { it.isNotEmpty() }?.let { "Lighthouse $it" }, f.summary).filterNot { it.isNullOrEmpty() }.joinToString(" · ") },
@@ -850,6 +850,56 @@ internal fun BackupSection(vm: HomeViewModel, hasAccess: Boolean) {
             )
         }
     }
+}
+
+/**
+ * Setup's Backup step: restore a backup found on the device (a new device, or Lighthouse installed again), and the
+ * weekly backup. [onRestored] runs before Lighthouse restarts.
+ */
+@Composable
+internal fun SetupBackupSection(vm: HomeViewModel, first: FocusRequester, onRestored: () -> Unit) {
+    val settings = LocalAppSettings.current
+    val state by vm.backup.collectAsState()
+    LaunchedEffect(Unit) { vm.refreshBackups() }
+    var armed by remember { mutableStateOf<java.io.File?>(null) }
+    val restorable = state.found.filterNot { it.newer }.take(5)
+    // The list can arrive after the step has taken focus (on the weekly toggle): the newest backup is the likelier pick.
+    LaunchedEffect(restorable.isNotEmpty()) {
+        if (restorable.isNotEmpty()) { androidx.compose.runtime.withFrameNanos { }; runCatching { first.requestFocus() } }
+    }
+    when {
+        !state.listed -> Note("Looking for backups…")
+        restorable.isEmpty() -> Note(
+            "No backups found. If you have one from another device or an earlier install, copy it to Lighthouse/backups/ or Download/ " +
+                "and it shows up here (B, then Next again).",
+        )
+        else -> Note(
+            "Restore a backup to bring back your settings, favourites, collections, hidden items, play time, emulator choices and covers. " +
+                "Games are matched by platform and file name, so they can be in different folders or on another card. " +
+                "Lighthouse restarts and setup goes to its last step.",
+        )
+    }
+    state.busy?.let { Note(it) }
+    state.message?.let { Note(it) }
+    restorable.forEachIndexed { i, f ->
+        val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(f.createdAt))
+        SettingRow(
+            if (armed == f.file) "Press A again to restore" else date + f.kindLabel,
+            "Restore",
+            if (i == 0) Modifier.focusRequester(first) else Modifier,
+            note = listOf(f.device, f.appVersion.takeIf { it.isNotEmpty() }?.let { "Lighthouse $it" }, f.summary).filterNot { it.isNullOrEmpty() }.joinToString(" · "),
+            enabled = state.busy == null,
+        ) {
+            if (armed == f.file) { armed = null; vm.restoreBackup(f, onRestored) } else armed = f.file
+        }
+    }
+    ToggleRow(
+        "Back up every week",
+        settings.autoBackup,
+        if (restorable.isEmpty()) Modifier.focusRequester(first) else Modifier,
+        note = "Saves your setup in Lighthouse/backups/ once a week, so a reset or a new device doesn't start from scratch. " +
+            "Copy the file somewhere safe now and then. You can also back up any time in Settings → System.",
+    ) { settings.updateAutoBackup(it) }
 }
 
 /** The exit node the Network panel offers (Tailscale can't be asked for its list). Only when Tailscale is installed. */

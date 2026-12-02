@@ -53,7 +53,13 @@ class Backups(
         val file: File, val createdAt: Long, val device: String, val appVersion: String, val summary: String, val automatic: Boolean,
         /** Made by a newer Lighthouse, in a format this one can't read. */
         val newer: Boolean = false,
-    )
+    ) {
+        /** Saved by Lighthouse itself just before a restore replaced the setup. */
+        val beforeRestore: Boolean get() = file.name.endsWith("-$BEFORE_RESTORE.zip")
+
+        /** " · weekly", " · before a restore", or nothing for one you made. */
+        val kindLabel: String get() = when { automatic -> " · weekly"; beforeRestore -> " · before a restore"; else -> "" }
+    }
 
     /** What a restore did. [missing]: games in the backup that aren't on this device (their data is kept for later). */
     data class Restored(val games: Int, val missing: Int)

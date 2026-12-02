@@ -57,7 +57,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 
 **Backup and restore**
 - One file with your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info (Settings → System → Backup), saved in `Lighthouse/backups/`. Optionally once a week.
-- Restore it on a new device, after a reset or a card swap: games are matched by platform and file name, so they can be in different folders or on a different SD card. Your current setup is backed up first.
+- Restore it on a new device, after a reset or a card swap: games are matched by platform and file name, so they can be in different folders or on a different SD card. Your current setup is backed up first. First-run setup offers any backups it finds, so a new device is set up in one step.
 
 ## Controls
 

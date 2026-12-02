@@ -460,8 +460,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Restores [found], then restarts Lighthouse so everything is read again. */
-    fun restoreBackup(found: io.cttech.lighthouse.backup.Backups.Found) {
+    /** Restores [found], then restarts Lighthouse so everything is read again; [beforeRestart] runs once it has worked. */
+    fun restoreBackup(found: io.cttech.lighthouse.backup.Backups.Found, beforeRestart: () -> Unit = {}) {
         if (_backup.value.busy != null || found.newer) return
         _backup.update { it.copy(busy = "Restoring…", message = null) }
         viewModelScope.launch {
@@ -469,6 +469,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { r ->
                     val missing = if (r.missing == 0) "" else " ${r.missing} of its ${r.games} games aren't on this device; they'll pick up their data if they're added with the same file name."
                     _backup.update { it.copy(busy = "Restored.$missing Restarting…") }
+                    beforeRestart()
                     kotlinx.coroutines.delay(if (r.missing == 0) 1500 else 5000)
                     io.cttech.lighthouse.backup.Backups.restart(getApplication())
                 }
