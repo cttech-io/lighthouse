@@ -86,3 +86,11 @@ class WikipediaTitleTest {
         assertTrue("no search needed", seen.none { it.contains("list=search") })
     }
 }
+
+class LongVowelTest {
+    @Test fun romanisationsMatch() {
+        assertTrue(Wikipedia.sameGame("Ookami", "Ōkami"))
+        assertTrue(Wikipedia.sameGame("Okami", "Ōkami"))
+        assertFalse(Wikipedia.sameGame("Ookami", "Ookami Mio"))
+    }
+}

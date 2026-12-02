@@ -59,7 +59,7 @@ class RetroDbTest {
     }
 
     @Test fun lineRoundTripKeepsTabsAndNewlines() {
-        val info = GameInfo("A\tB (USA)", genre = "Action", year = 2004, players = 1, description = "Line one.\nLine two \\ done.")
+        val info = GameInfo("A\tB (USA)", genre = "Action", year = 2004, players = 1, description = "Line one of a description.\nLine two \\ done, and long enough.")
         assertEquals(info, GameInfo.fromLine(info.toLine()))
     }
 }
@@ -70,6 +70,8 @@ class RealDescriptionTest {
         assertNull(GameInfo.realDescription(name, name))
         assertNull(GameInfo.realDescription("x", "Contra III - The Alien Wars (USA)"))
         assertNull(GameInfo.realDescription("x", "Toukiden Kiwami - Action Taikenban (Japan) (Demo)"))
+        assertNull(GameInfo.realDescription("x", "STORY:")) // a cut-off first line
+        assertNull(GameInfo.realDescription("x", "The PSX game includes:"))
         assertNull(GameInfo.fromLine(GameInfo(name, genre = "Action", description = name).toLine())!!.description)
     }
 

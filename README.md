@@ -6,18 +6,18 @@ An open-source, controller-first game launcher for Android handhelds.
 
 Lighthouse puts your emulated games, Android games, PC games and streaming in one library. Each platform gets its own tab, switched with the shoulder buttons, and a console-style HOME page sits in front of them all. It's built to be driven entirely from a controller. It has **no analytics or tracking**, and needs **no root** (root unlocks a few optional extras).
 
-> **Status:** v0.3.1. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
+> **Status:** v0.3.5. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
 
-![HOME: favourites and recently added games](docs/screenshots/home.png)
+![HOME: favourites and continue playing](docs/screenshots/home.png)
 
 | | |
 |---|---|
-| ![A platform tab in carousel view](docs/screenshots/tab.png) | ![GBA tab with box art](docs/screenshots/tab-gba.png) |
-| A platform tab (carousel view; Y switches to a grid) | Cover art found automatically for your library |
-| ![PC games from GameNative and DroidDeck](docs/screenshots/tab-pc.png) | ![Settings → Appearance: themes](docs/screenshots/settings.png) |
-| PC games from GameNative, DroidDeck and Moonlight get their own tabs | Settings, fully controller-driven: themes and layout |
-| ![First-run setup: ROM folders found automatically](docs/screenshots/setup.png) | |
-| First-run setup finds your ROM folders | |
+| ![A PS2 tab in List + Details: Shadow of the Colossus](docs/screenshots/list.png) | ![Details page: Hollow Knight: Silksong](docs/screenshots/details.png) |
+| List + Details: the focused game's cover, info and description | A game's details page (Select → Details), here with info from the Steam store |
+| ![GBA tab in Grid view with box art](docs/screenshots/tab-gba.png) | ![N64 tab in Carousel view](docs/screenshots/tab.png) |
+| Grid view, with box art found automatically | Carousel view (Y switches between List, Carousel and Grid) |
+| ![Settings → Appearance: themes and fonts](docs/screenshots/settings.png) | ![First-run setup: ROM folders found automatically](docs/screenshots/setup.png) |
+| Settings, fully controller-driven: themes, fonts and layout | First-run setup finds your ROM folders |
 
 <sub>Game artwork and trademarks belong to their respective owners.</sub>
 

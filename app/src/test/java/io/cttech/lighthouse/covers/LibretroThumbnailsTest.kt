@@ -27,3 +27,31 @@ class LibretroThumbnailsTest {
         assertEquals(emptyList<String>(), LibretroThumbnails.candidateUrls("switch", "/sd/Switch/Game.nsp"))
     }
 }
+
+class LibretroGitHubFallbackTest {
+    @Test fun githubCopiesComeAfterTheServer() {
+        val urls = LibretroThumbnails.candidateUrls("gba", "/sd/GBA/Advance Wars (USA).gba")
+        val server = urls.indexOfFirst { it.startsWith("https://thumbnails.libretro.com/") }
+        val github = urls.indexOfFirst { it.startsWith("https://raw.githubusercontent.com/libretro-thumbnails/") }
+        assertEquals(0, server)
+        assertTrue("GitHub after the server", github > server)
+        assertTrue(urls.contains("https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Game_Boy_Advance/master/Named_Boxarts/Advance%20Wars%20%28USA%29.png"))
+    }
+}
+
+class LibretroLinkTest {
+    private val dir = "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Boxarts"
+
+    @Test fun followsALinkInTheSameFolder() {
+        assertEquals(
+            "$dir/Donkey%20Kong%20Country%20%28USA%29.png",
+            LibretroThumbnails.linkTarget("$dir/Donkey%20Kong%20Country%20%28USA%29%20%28Rev%202%29.png", "Donkey Kong Country (USA).png".toByteArray()),
+        )
+    }
+
+    @Test fun imagesAndOtherTextAreNotLinks() {
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10, 0)
+        assertTrue(LibretroThumbnails.isImage(png))
+        assertEquals(null, LibretroThumbnails.linkTarget("$dir/x.png", "404: Not Found".toByteArray()))
+    }
+}

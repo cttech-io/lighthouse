@@ -22,7 +22,11 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         val want = exactTitle.replace(DISAMBIGUATION, "").trim()
         if (TitleCleaner.sortKey(want).length < 2) return null
         if (exactTitle != want) article(exactTitle)?.let { return build(it, PLATFORMS[platformId]) }
-        val hits = search("$want video game")
+        val hits = search("$want video game").let { found ->
+            // Japanese long vowels are spelled three ways (Ōkami, Okami, Ookami): when nothing matches, search the short spelling too.
+            val short = foldLongVowels(want)
+            if (short != want && found.none { sameGame(want, it) }) found + search("$short video game") else found
+        }
         // "Mario Kart 8 Deluxe" and "… Remastered" usually live in the original game's article.
         val base = want.replace(EDITION, "").trim()
         var candidates = hits.filter { sameGame(want, it) }
@@ -77,7 +81,7 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         val qid = summary.optString("wikibase_item").takeIf { it.startsWith("Q") } ?: return null
         val claims = json("$WIKIDATA?action=wbgetentities&ids=$qid&props=claims&format=json")
             ?.optJSONObject("entities")?.optJSONObject(qid)?.optJSONObject("claims") ?: return null
-        return Article(page, qid, summary, claims).takeIf { VIDEO_GAME in ids(claims, "P31") }
+        return Article(page, qid, summary, claims).takeIf { ids(claims, "P31").any { it in GAME_TYPES } }
     }
 
     private fun search(term: String): List<String> {
@@ -104,6 +108,8 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         private const val REST = "https://en.wikipedia.org/api/rest_v1/"
         private const val WIKIDATA = "https://www.wikidata.org/w/api.php"
         private const val VIDEO_GAME = "Q7889"
+        // A video game, or an expansion (Wikidata files e.g. Monster Hunter Freedom Unite as one).
+        private val GAME_TYPES = setOf(VIDEO_GAME, "Q209163")
         private val EDITION = Regex("""[\s:\-–]*\b(deluxe|remastered|remaster|hd|definitive edition|complete edition|game of the year edition|goty edition|goty|director'?s cut|enhanced edition|special edition|anniversary edition)\s*$""", RegexOption.IGNORE_CASE)
         private const val SINGLE = "Q208850"
         private val MULTI = setOf("Q6895044", "Q1758804", "Q1135633") // multiplayer, co-op, split screen
@@ -129,8 +135,13 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
             val name = page.replace(DISAMBIGUATION, "") // "Kingdom Hearts (video game)"
             val a = TitleCleaner.sortKey(want.replace(DISAMBIGUATION, ""))
             val b = TitleCleaner.sortKey(name)
-            return a == b || GameInfoIndex.looseKey(a) == GameInfoIndex.looseKey(b)
+            return a == b || GameInfoIndex.looseKey(a) == GameInfoIndex.looseKey(b) ||
+                GameInfoIndex.looseKey(foldLongVowels(a)) == GameInfoIndex.looseKey(foldLongVowels(b))
         }
+
+        /** "Ookami" / "Ōkami" (once accents are stripped) / "Okami" -> "okami"; also "ou" -> "o", "uu" -> "u". */
+        internal fun foldLongVowels(s: String): String =
+            s.replace(Regex("(?i)oo|ou"), "o").replace(Regex("(?i)uu"), "u")
 
         internal fun ids(claims: JSONObject, property: String): List<String> {
             val a = claims.optJSONArray(property) ?: return emptyList()

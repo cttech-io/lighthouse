@@ -136,7 +136,35 @@ object LibretroThumbnails {
     fun urlForRom(platformId: String, romPath: String): String? = find(platformId, romPath)?.first
 
     private fun find(platformId: String, romPath: String): Pair<String, ByteArray>? =
-        candidateUrls(platformId, romPath).firstNotNullOfOrNull { url -> httpGet(url)?.let { url to it } }
+        candidateUrls(platformId, romPath).firstNotNullOfOrNull { url -> fetchImage(url) }
+
+    /** The image at [url], following the GitHub copies' links (a duplicate is a tiny file naming another image). */
+    private fun fetchImage(url: String, hops: Int = 2): Pair<String, ByteArray>? {
+        val bytes = httpGet(url) ?: return null
+        if (isImage(bytes)) return url to bytes
+        if (hops == 0) return null
+        return linkTarget(url, bytes)?.let { fetchImage(it, hops - 1) }
+    }
+
+    internal fun isImage(b: ByteArray): Boolean = b.size > 8 && (
+        (b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() && b[3] == 'G'.code.toByte()) || // PNG
+            (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) || // JPEG
+            (b[0] == 'R'.code.toByte() && b[1] == 'I'.code.toByte() && b[2] == 'F'.code.toByte() && b[3] == 'F'.code.toByte()) // WebP
+        )
+
+    /**
+     * libretro-thumbnails stores a duplicate box art as a git symlink, which GitHub serves as text naming the real
+     * file ("Donkey Kong Country (USA).png"): the URL of that file in the same folder, or null if [bytes] isn't one.
+     */
+    internal fun linkTarget(url: String, bytes: ByteArray): String? {
+        if (bytes.size > 512) return null
+        val name = bytes.decodeToString().trim()
+        if (!name.endsWith(".png", ignoreCase = true) || name.any { it == '\n' || it == '\r' }) return null
+        var dir = url.substringBeforeLast('/')
+        var rest = name
+        while (rest.startsWith("../")) { dir = dir.substringBeforeLast('/'); rest = rest.removePrefix("../") }
+        return dir + "/" + rest.split('/').joinToString("/") { pathEnc(it) }
+    }
 
     /** Where the box art could be, best guess first. */
     internal fun candidateUrls(platformId: String, romPath: String): List<String> {
@@ -148,9 +176,11 @@ object LibretroThumbnails {
             base.replace(Regex("""\s*\((v|Rev )[^)]*\)"""), ""),
             Regex("""^([^(\[]+\([^)]*\))""").find(base)?.value ?: base,
         )
-        return names.flatMap { system ->
-            candidates.map { "https://thumbnails.libretro.com/${pathEnc(system)}/Named_Boxarts/${pathEnc(it.replace(unsafe, "_"))}.png" }
-        }
+        val files = candidates.map { pathEnc(it.replace(unsafe, "_")) }
+        // libretro's own server first; then the same images in libretro's GitHub repositories, which kept working when
+        // thumbnails.libretro.com was emptied (December 2026: every path 404) and so covers found nothing at all.
+        return names.flatMap { system -> files.map { "https://thumbnails.libretro.com/${pathEnc(system)}/Named_Boxarts/$it.png" } } +
+            names.flatMap { system -> files.map { "https://raw.githubusercontent.com/libretro-thumbnails/${system.replace(' ', '_')}/master/Named_Boxarts/$it.png" } }
     }
 
     private fun pathEnc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")

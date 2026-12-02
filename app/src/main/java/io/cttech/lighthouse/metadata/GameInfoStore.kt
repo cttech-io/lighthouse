@@ -3,6 +3,7 @@ package io.cttech.lighthouse.metadata
 import android.content.Context
 import android.util.Log
 import io.cttech.lighthouse.library.PlatformCatalog
+import io.cttech.lighthouse.library.TitleCleaner
 import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.system.readIdText
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +163,7 @@ class GameInfoStore(
                 }.onFailure { Log.w(TAG, "read online cache failed", it) }
                 // Lookups got better since these answers were saved: ask again once for what wasn't found, and for
                 // PSP / DS games, whose Wikipedia article was picked with the two platforms mixed up (before 0.3.4).
+                // Version 3 (0.3.6): Wikipedia is also searched under libretro's name for the game.
                 val version = File(dir, "online.version")
                 if (onlineFile.isFile && runCatching { version.readText().trim() }.getOrNull() != ONLINE_VERSION) {
                     map.entries.removeAll { (key, info) ->
@@ -181,8 +183,10 @@ class GameInfoStore(
     private suspend fun fetchOnline(game: Game): Boolean = withContext(Dispatchers.IO) {
         if (!reachable()) return@withContext false
         val typed = nameEntries()[game.key]
-        // The typed name alone; else the name with abbreviations spelled out ("RDR"), then as it is.
-        val names = if (typed != null) listOf(typed) else listOf(Abbreviations.expand(game.title), game.title).distinct()
+        // The typed name alone; else libretro's name for the game, if it has one (the standard title: "Okami" where
+        // the file says "Ookami"), then the name with abbreviations spelled out ("RDR"), then as it is.
+        val libretroName = if (typed == null) fromLibretro(game)?.name?.let { TitleCleaner.clean("$it.x") } else null
+        val names = if (typed != null) listOf(typed) else listOfNotNull(libretroName, Abbreviations.expand(game.title), game.title).distinct()
         var info: GameInfo? = null
         if (sourceFor(game) == InfoSource.Steam) {
             val appId = steamAppId(game).takeIf { typed == null }
@@ -327,7 +331,7 @@ class GameInfoStore(
         /** [Downloaded.platformId] of the per-game Steam / Wikipedia lookups. */
         const val ONLINE = "online"
         /** Bumped when online lookups improve enough that saved "not found" answers deserve another try. */
-        private const val ONLINE_VERSION = "2"
+        private const val ONLINE_VERSION = "3"
         private val STEAM_PLATFORMS = setOf(PlatformCatalog.MOONLIGHT, PlatformCatalog.DROIDDECK, PlatformCatalog.GAMENATIVE, PlatformCatalog.SHORTCUTS)
         private const val MAX_BYTES = 32L * 1024 * 1024
 

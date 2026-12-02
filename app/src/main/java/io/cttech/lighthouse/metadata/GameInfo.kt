@@ -66,11 +66,16 @@ data class GameInfo(
 
         /**
          * The libretro database's "description" is often just the game's release name (almost every PSP entry, many
-         * GBA, SNES and DS ones). That's not a description: drop it, so the details page fetches a real one instead.
+         * GBA, SNES and DS ones), or a cut-off first line ("STORY:"). Neither is a description: drop it, so the details
+         * page fetches a real one instead.
          * Checked on reading too, so databases downloaded before this check are cleaned as well.
          */
         internal fun realDescription(name: String, description: String?): String? =
-            description?.trim()?.takeIf { it.isNotEmpty() && it != name && !NAME_LIKE.matches(it) }
+            description?.trim()?.takeIf { it.length >= MIN_DESCRIPTION && !it.endsWith(":") && it != name && !NAME_LIKE.matches(it) }
+
+        // Shorter "descriptions" in the database are the first line of a longer text, cut off ("STORY:", "PLOT:",
+        // "The PSX game includes:", "16, May 1886"), so Wikipedia's is better.
+        private const val MIN_DESCRIPTION = 40
 
         const val SOURCE_LIBRETRO = "libretro"
         const val SOURCE_STEAM = "steam"

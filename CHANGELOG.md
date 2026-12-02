@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- **libretro box art works again.** libretro's thumbnail server (thumbnails.libretro.com) has been emptied, so every cover search through it found nothing ("0 new"). Lighthouse now also fetches the same images from libretro's GitHub repositories, following the links those use for duplicates, so automatic and offered covers and the cover picker find libretro box art again.
+- **Fewer empty or one-line descriptions.** Some libretro "descriptions" are just the first line of a longer text ("STORY:", "PLOT:"); those are now ignored, so the description comes from Wikipedia. Wikipedia is also searched under libretro's name for a game, the spelling of Japanese titles no longer gets in the way (Ookami finds Ōkami), and expansions such as Monster Hunter Freedom Unite count as games. Games that weren't found before are looked up again once.
+
+**Docs**
+- **New README screenshots** with real games: HOME, List + Details, a details page, Grid and Carousel, Settings and setup.
+
 ## 0.3.5 (2026-12-02)
 
 **Fixed**
