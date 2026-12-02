@@ -42,6 +42,13 @@ class HomeDashboardFocusTest {
     private val actions = CardActions(Color.Gray, emptySet(), {}, {}, {}, {})
     private val focusedKeys = mutableListOf<String>()
 
+    @org.junit.Before
+    fun notInTouchMode() {
+        // A controller leaves touch mode; requestInputMode(Keyboard) below only does that from Android 13, and on 11/12
+        // a window in touch mode refuses focus. What earlier tests did decided which mode this one started in.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
     private fun show(rememberedKey: String?, rows: List<HomeRow> = this.rows) {
         val settings = AppSettings(ApplicationProvider.getApplicationContext())
         compose.setContent {
