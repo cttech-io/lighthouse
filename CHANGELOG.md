@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.6 (2026-12-02)
 
 **Fixed**
 - **libretro box art works again.** libretro's thumbnail server (thumbnails.libretro.com) has been emptied, so every cover search through it found nothing ("0 new"). Lighthouse now also fetches the same images from libretro's GitHub repositories, following the links those use for duplicates, so automatic and offered covers and the cover picker find libretro box art again.
