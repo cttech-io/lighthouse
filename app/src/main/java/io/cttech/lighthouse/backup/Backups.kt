@@ -166,7 +166,9 @@ class Backups(
     suspend fun restore(file: File): Restored = withContext(Dispatchers.IO) {
         lock.withLock {
             val data = read(file)
-            runCatching { write(BEFORE_RESTORE) }.onFailure { Log.w(TAG, "backup before restore failed", it) }
+            // Nothing to lose on a fresh install (restoring from setup): no backup of an empty setup cluttering the list.
+            val builtUp = dao.favourites().isNotEmpty() || dao.plays().isNotEmpty() || dao.collections().isNotEmpty() || dao.hiddenItems().isNotEmpty()
+            if (builtUp) runCatching { write(BEFORE_RESTORE) }.onFailure { Log.w(TAG, "backup before restore failed", it) }
             val matcher = KeyMatcher(dao.allGames().map { it.key })
             val key = matcher::map
 
