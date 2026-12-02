@@ -175,6 +175,12 @@ class GameInfoStore(
             val appId = steamAppId(game).takeIf { typed == null }
                 ?: names.firstNotNullOfOrNull { n -> SteamStore.searchTerm(n).let { term -> SteamStore.pick(term, steam.search(term))?.appId } }
             info = appId?.let(steam::details)
+            // Found on Steam, but its store page has no usable description: Wikipedia's, under Steam's exact name first.
+            val found = info
+            if (found != null && found.needsDescription) {
+                val wiki = (listOf(found.name) + names).distinct().firstNotNullOfOrNull { wikipedia.find(it, game.platformId) }
+                found.withDescriptionFrom(wiki)?.let { info = it }
+            }
         }
         if (info == null) info = names.firstNotNullOfOrNull { wikipedia.find(it, game.platformId) }
         val map = onlineEntries()

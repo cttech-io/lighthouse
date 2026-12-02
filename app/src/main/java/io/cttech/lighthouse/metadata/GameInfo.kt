@@ -38,6 +38,18 @@ data class GameInfo(
         description = description ?: other.description,
     )
 
+    /** True when the description is missing or was cut short ("…exploration..."), so another source's is worth having. */
+    val needsDescription: Boolean get() = description == null || description.isTruncated()
+
+    /**
+     * This entry with [other]'s description (and anything else this one lacks), credited to both sources;
+     * null if [other] has no description to give.
+     */
+    fun withDescriptionFrom(other: GameInfo?): GameInfo? {
+        val text = other?.description ?: return null
+        return copy(description = text, source = "$source,${other.source}").fillFrom(other)
+    }
+
     /** "1 player", "Up to 4 players". */
     val playersText: String? get() = players?.takeIf { it > 0 }?.let { if (it == 1) "1 player" else "Up to $it players" }
 

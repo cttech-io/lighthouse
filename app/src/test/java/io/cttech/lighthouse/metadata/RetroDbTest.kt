@@ -79,3 +79,24 @@ class RealDescriptionTest {
         assertEquals(prose, GameInfo.realDescription("x", prose))
     }
 }
+
+class DescriptionTopUpTest {
+    private val steam = GameInfo("Some Game", genre = "Action", year = 2020, developer = "Studio", source = GameInfo.SOURCE_STEAM)
+    private val wiki = GameInfo("Some Game", publisher = "Publisher", franchise = "Series", description = "Some Game is a 2020 game.", source = GameInfo.SOURCE_WIKIPEDIA)
+
+    @Test fun steamWithoutDescriptionTakesWikipedias() {
+        assertEquals(true, steam.needsDescription)
+        val merged = steam.withDescriptionFrom(wiki)!!
+        assertEquals("Some Game is a 2020 game.", merged.description)
+        assertEquals("Studio", merged.developer) // Steam's own facts stay
+        assertEquals("Publisher", merged.publisher) // blanks filled
+        assertEquals("steam,wikipedia", merged.source)
+    }
+
+    @Test fun nothingToGive() {
+        assertNull(steam.withDescriptionFrom(null))
+        assertNull(steam.withDescriptionFrom(wiki.copy(description = null)))
+        assertEquals(false, wiki.needsDescription)
+        assertEquals(true, wiki.copy(description = "Explore a world of discovery...").needsDescription)
+    }
+}

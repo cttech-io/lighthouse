@@ -289,6 +289,7 @@ internal fun GameDetailsPage(
                                 GameInfo.SOURCE_STEAM -> "Game info: Steam store"
                                 GameInfo.SOURCE_WIKIPEDIA -> "Game info: Wikipedia (CC BY-SA 4.0) and Wikidata"
                                 GameInfo.SOURCE_LIBRETRO -> "Game info: libretro database (CC BY-SA 4.0)"
+                                "${GameInfo.SOURCE_STEAM},${GameInfo.SOURCE_WIKIPEDIA}" -> "Game info: Steam store, description from Wikipedia (CC BY-SA 4.0)"
                                 else -> "Game info: libretro database, description from Wikipedia (both CC BY-SA 4.0)"
                             },
                             color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
@@ -368,7 +369,7 @@ internal fun date(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 /** The game's proper name from wherever its info came from: "The Legend of Zelda: Breath of the Wild", not the file's. */
-internal fun displayTitle(info: GameInfo): String = when (info.source) {
+internal fun displayTitle(info: GameInfo): String = when (info.source.substringBefore(',')) {
     GameInfo.SOURCE_STEAM -> info.name
     GameInfo.SOURCE_WIKIPEDIA -> info.name.replace(Regex("""\s*\([^)]*\)\s*$"""), "")
     else -> io.cttech.lighthouse.library.TitleCleaner.clean("${info.name}.x")
