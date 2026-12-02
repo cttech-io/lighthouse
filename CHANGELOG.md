@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.4 (2026-12-02)
 
 **Fixed**
 - **PSP and DS games get the right Wikipedia article.** Lighthouse had the PlayStation Portable and Nintendo DS mixed up when preferring the article for a game's platform, so a PSP game sharing its name with another version (Gran Turismo) could get the wrong one. Answers saved before this fix (and every "not found") are looked up again once.
