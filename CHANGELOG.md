@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- **PSP and DS games get the right Wikipedia article.** Lighthouse had the PlayStation Portable and Nintendo DS mixed up when preferring the article for a game's platform, so a PSP game sharing its name with another version (Gran Turismo) could get the wrong one. Answers saved before this fix (and every "not found") are looked up again once.
+- **Search by name takes a Wikipedia article's exact title**, such as "Gran Turismo (2009 video game)". Before, the "(…)" part stopped it from matching anything.
+- **A typed name no longer hides the libretro match.** After Search by name, the game's file name still finds it in the libretro database if the typed name doesn't.
+
 ## 0.3.3 (2026-12-02)
 
 **Fixed**

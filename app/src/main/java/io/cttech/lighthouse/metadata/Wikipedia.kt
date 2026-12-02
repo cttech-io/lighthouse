@@ -16,8 +16,12 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
 
     /** Null when nothing matched; throws nothing (any failure is "not found", see [reachable] in the store). */
     fun find(title: String, platformId: String): GameInfo? = runCatching {
-        val want = title.trim()
+        val exactTitle = title.trim()
+        // "Gran Turismo (2009 video game)": the article's own title, as typed in Search by name. Used as it is (if
+        // Wikipedia says it's a video game), and compared without its "(…)" when searching.
+        val want = exactTitle.replace(DISAMBIGUATION, "").trim()
         if (TitleCleaner.sortKey(want).length < 2) return null
+        if (exactTitle != want) article(exactTitle)?.let { return build(it, PLATFORMS[platformId]) }
         val hits = search("$want video game")
         // "Mario Kart 8 Deluxe" and "… Remastered" usually live in the original game's article.
         val base = want.replace(EDITION, "").trim()
@@ -30,14 +34,18 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         val platformQid = PLATFORMS[platformId]
         var fallback: Article? = null
         var chosen: Article? = null
-        for (page in candidates.take(3)) {
+        for (page in candidates.take(5)) {
             val a = article(page) ?: continue
             // Wikidata lists the game's platforms: an article for another platform's version is only a fallback.
             val platforms = ids(a.claims, "P400")
             if (platformQid == null || platforms.isEmpty() || platformQid in platforms) { chosen = a; break }
             if (fallback == null) fallback = a
         }
-        val (page, qid, summary, claims) = chosen ?: fallback ?: return null
+        build(chosen ?: fallback ?: return null, platformQid)
+    }.getOrNull()
+
+    private fun build(found: Article, platformQid: String?): GameInfo? = runCatching {
+        val (page, qid, summary, claims) = found
         val genres = ids(claims, "P136").take(3)
         val developers = ids(claims, "P178").take(2)
         val publishers = ids(claims, "P123").take(2)
@@ -100,10 +108,13 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         private const val SINGLE = "Q208850"
         private val MULTI = setOf("Q6895044", "Q1758804", "Q1135633") // multiplayer, co-op, split screen
 
-        /** Lighthouse platform -> its Wikidata item, to pick that platform's release date. */
+        /**
+         * Lighthouse platform -> its Wikidata item, to pick that platform's article and release date. Checked against
+         * Wikidata's labels (Dec 2026): PSP and DS were once swapped, which preferred DS articles for PSP games.
+         */
         private val PLATFORMS = mapOf(
-            "ps1" to "Q10677", "ps2" to "Q10680", "ps3" to "Q10683", "psp" to "Q170323", "xbox360" to "Q48263",
-            "gamecube" to "Q182172", "wii" to "Q8079", "switch" to "Q19610114", "nds" to "Q170325", "3ds" to "Q203597",
+            "ps1" to "Q10677", "ps2" to "Q10680", "ps3" to "Q10683", "psp" to "Q170325", "xbox360" to "Q48263",
+            "gamecube" to "Q182172", "wii" to "Q8079", "switch" to "Q19610114", "nds" to "Q170323", "3ds" to "Q203597",
             "gba" to "Q188642", "gbc" to "Q203992", "n64" to "Q184839", "nes" to "Q172742", "snes" to "Q183259",
             "megadrive" to "Q10676", "mastersystem" to "Q209868", "gamegear" to "Q751719", "dreamcast" to "Q184198",
             "pcengine" to "Q1057377", "atari2600" to "Q206261", "android" to "Q94",
@@ -112,9 +123,11 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
         /** "Grand Theft Auto: San Andreas" = "Grand Theft Auto: San Andreas"; "Ōkami" = "Okami"; "Pokémon Emerald" = "Pokemon: Emerald Version". */
+        private val DISAMBIGUATION = Regex("""\s*\([^)]*\)\s*$""")
+
         internal fun sameGame(want: String, page: String): Boolean {
-            val name = page.replace(Regex("""\s*\([^)]*\)\s*$"""), "") // "Kingdom Hearts (video game)"
-            val a = TitleCleaner.sortKey(want)
+            val name = page.replace(DISAMBIGUATION, "") // "Kingdom Hearts (video game)"
+            val a = TitleCleaner.sortKey(want.replace(DISAMBIGUATION, ""))
             val b = TitleCleaner.sortKey(name)
             return a == b || GameInfoIndex.looseKey(a) == GameInfoIndex.looseKey(b)
         }

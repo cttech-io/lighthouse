@@ -61,3 +61,28 @@ class WikipediaTest {
         assertNull(w.find("Halo", "xbox360"))
     }
 }
+
+class WikipediaTitleTest {
+    @Test fun typedArticleTitlesCompareWithoutTheirDisambiguation() {
+        assertTrue(Wikipedia.sameGame("Gran Turismo (2009 video game)", "Gran Turismo (2009 video game)"))
+        assertTrue(Wikipedia.sameGame("Gran Turismo (2009 video game)", "Gran Turismo (1997 video game)"))
+        assertFalse(Wikipedia.sameGame("Gran Turismo (2009 video game)", "Gran Turismo 2"))
+    }
+
+    @Test fun anExactArticleTitleIsUsedDirectly() {
+        val seen = mutableListOf<String>()
+        val w = Wikipedia { url ->
+            seen += url
+            when {
+                url.contains("summary/Gran_Turismo_%282009_video_game%29") ->
+                    """{"wikibase_item":"Q1","extract":"Gran Turismo is a 2009 racing game for the PSP."}"""
+                url.contains("props=claims") -> """{"entities":{"Q1":{"claims":{"P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q7889"}}}}]}}}}"""
+                url.contains("props=labels") -> """{"entities":{}}"""
+                else -> null
+            }?.toByteArray()
+        }
+        val info = w.find("Gran Turismo (2009 video game)", "psp")!!
+        assertEquals("Gran Turismo is a 2009 racing game for the PSP.", info.description)
+        assertTrue("no search needed", seen.none { it.contains("list=search") })
+    }
+}

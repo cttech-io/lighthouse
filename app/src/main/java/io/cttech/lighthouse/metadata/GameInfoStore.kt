@@ -104,7 +104,8 @@ class GameInfoStore(
             }.onFailure { Log.w(TAG, "read ${game.platformId} failed", it) }.getOrNull()?.also { cache[game.platformId] = it }
         } ?: return null
         val typed = nameEntries()[game.key]
-        return if (typed != null) index.find(null, typed) else index.find(game.path?.let { File(it).name }, game.title)
+        // A typed name first; if the database doesn't know it (it may be a Wikipedia title), the file still counts.
+        return typed?.let { index.find(null, it) } ?: index.find(game.path?.let { File(it).name }, game.title)
     }
 
     /** The libretro entry's description is missing or cut short ("…exploration...") and Wikipedia hasn't been asked. */
@@ -159,6 +160,18 @@ class GameInfoStore(
                         if (parts.size == 2 && parts[0].isNotEmpty()) map[parts[0]] = parts[1].takeIf { it.isNotEmpty() }?.let(GameInfo::fromLine)
                     }
                 }.onFailure { Log.w(TAG, "read online cache failed", it) }
+                // Lookups got better since these answers were saved: ask again once for what wasn't found, and for
+                // PSP / DS games, whose Wikipedia article was picked with the two platforms mixed up (before 0.3.4).
+                val version = File(dir, "online.version")
+                if (onlineFile.isFile && runCatching { version.readText().trim() }.getOrNull() != ONLINE_VERSION) {
+                    map.entries.removeAll { (key, info) ->
+                        info == null || (GameInfo.SOURCE_WIKIPEDIA in info.source && (key.startsWith("psp|") || key.startsWith("nds|")))
+                    }
+                    runCatching {
+                        onlineFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v?.toLine().orEmpty()); w.write("\n") } }
+                        version.writeText(ONLINE_VERSION)
+                    }
+                } else if (!version.isFile) runCatching { dir.mkdirs(); version.writeText(ONLINE_VERSION) }
                 online = map
             }
         }
@@ -313,6 +326,8 @@ class GameInfoStore(
         private const val SUFFIX = ".tsv.gz"
         /** [Downloaded.platformId] of the per-game Steam / Wikipedia lookups. */
         const val ONLINE = "online"
+        /** Bumped when online lookups improve enough that saved "not found" answers deserve another try. */
+        private const val ONLINE_VERSION = "2"
         private val STEAM_PLATFORMS = setOf(PlatformCatalog.MOONLIGHT, PlatformCatalog.DROIDDECK, PlatformCatalog.GAMENATIVE, PlatformCatalog.SHORTCUTS)
         private const val MAX_BYTES = 32L * 1024 * 1024
 
