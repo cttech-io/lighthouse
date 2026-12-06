@@ -874,7 +874,7 @@ internal fun SetupBackupSection(vm: HomeViewModel, first: FocusRequester, onRest
                 "and it shows up here (B, then Next again).",
         )
         else -> Note(
-            "Restore a backup to bring back your settings, favourites, collections, hidden items, play time, emulator choices and covers. " +
+            "Restore a backup to bring back your settings, favourites, collections, hidden items, play time, emulator choices, covers and game info. " +
                 "Games are matched by platform and file name, so they can be in different folders or on another card. " +
                 "Lighthouse restarts and setup goes to its last step.",
         )

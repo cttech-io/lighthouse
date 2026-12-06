@@ -4,9 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What a backup holds, as plain data: everything the user chose or built up, nothing Lighthouse can find again by
- * itself (the games list is rescanned; downloaded platform databases are downloaded again). Written as
- * `backup.json` inside the backup zip, beside the cover images (`covers/<file>`) and game info (`gameinfo/<file>`).
+ * What a backup holds, as plain data: everything the user chose or built up (the games list itself is rescanned).
+ * Written as `backup.json` inside the backup zip, beside the cover images (`covers/<file>`) and all downloaded game
+ * info (`gameinfo/<file>`: the platform databases and the Steam / Wikipedia answers), so details come back without
+ * going online.
  *
  * Games are referred to by their key ("platform|locator"), as everywhere else in Lighthouse; [KeyMatcher] maps them
  * onto the games of the device a backup is restored on.

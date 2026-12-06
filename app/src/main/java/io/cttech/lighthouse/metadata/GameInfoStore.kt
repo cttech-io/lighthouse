@@ -297,28 +297,49 @@ class GameInfoStore(
     /** For a backup: the names typed with Search by name. */
     suspend fun typedNames(): Map<String, String> = nameEntries().toMap()
 
-    /** For a backup: what Steam and Wikipedia said (and its format version). Platform databases are downloaded again instead. */
-    fun onlineFiles(): List<File> = listOf(onlineFile, File(dir, ONLINE_VERSION_FILE)).filter { it.isFile }
+    /**
+     * For a backup: everything downloaded, so a restored device shows the same game details without going online
+     * (automatic game info may be off, and the device may have no network): what Steam and Wikipedia said (and its
+     * format version) and every downloaded platform database.
+     */
+    fun backupFiles(): List<File> =
+        listOf(onlineFile, File(dir, ONLINE_VERSION_FILE)).filter { it.isFile } +
+            dir.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) && f.name.removeSuffix(SUFFIX) in SYSTEMS }.orEmpty().sortedBy { it.name }
 
     /**
-     * Restores a backup's game info: [names] typed, and [onlineFiles] (by name, from [onlineFiles]) with every game key
-     * moved by [mapKey]. Replaces what's there. Lighthouse restarts after a restore, but the caches are dropped anyway.
+     * Restores a backup's game info: [names] typed, and [files] (by file name, as [backupFiles] named them; each opens
+     * the file's contents) with every game key in the Steam / Wikipedia answers moved by [mapKey]. The answers are
+     * replaced; platform databases in the backup replace this device's copy, others here are kept. Lighthouse restarts
+     * after a restore, but the caches are dropped anyway.
      */
-    suspend fun restore(names: Map<String, String>, onlineFiles: Map<String, ByteArray>, mapKey: (String) -> String) = withContext(Dispatchers.IO) {
+    suspend fun restore(names: Map<String, String>, files: Map<String, () -> java.io.InputStream>, mapKey: (String) -> String) = withContext(Dispatchers.IO) {
         lock.withLock {
-            online = null; this@GameInfoStore.names = null
+            online = null; this@GameInfoStore.names = null; cache.clear()
             dir.mkdirs()
             namesFile.bufferedWriter().use { w ->
                 names.forEach { (k, v) -> w.write(mapKey(k)); w.write("\t"); w.write(v.replace('\t', ' ').replace('\n', ' ')); w.write("\n") }
             }
             onlineFile.delete(); File(dir, ONLINE_VERSION_FILE).delete()
-            for ((name, bytes) in onlineFiles) when (name) {
-                onlineFile.name -> onlineFile.bufferedWriter().use { w ->
-                    bytes.toString(Charsets.UTF_8).lineSequence().filter { it.isNotEmpty() }.forEach { line ->
-                        w.write(mapKey(line.substringBefore('\t'))); if ('\t' in line) { w.write("\t"); w.write(line.substringAfter('\t')) }; w.write("\n")
+            for ((name, open) in files) when {
+                name == onlineFile.name -> open().bufferedReader().use { r ->
+                    onlineFile.bufferedWriter().use { w ->
+                        r.lineSequence().filter { it.isNotEmpty() }.forEach { line ->
+                            w.write(mapKey(line.substringBefore('\t'))); if ('\t' in line) { w.write("\t"); w.write(line.substringAfter('\t')) }; w.write("\n")
+                        }
                     }
                 }
-                ONLINE_VERSION_FILE -> File(dir, ONLINE_VERSION_FILE).writeBytes(bytes)
+                name == ONLINE_VERSION_FILE -> open().use { input -> File(dir, ONLINE_VERSION_FILE).outputStream().use { input.copyTo(it) } }
+                // Only names of platforms Lighthouse knows: nothing from the zip can land anywhere else.
+                name.endsWith(SUFFIX) && name.removeSuffix(SUFFIX) in SYSTEMS -> {
+                    val platformId = name.removeSuffix(SUFFIX)
+                    val tmp = File(dir, "$platformId.tmp")
+                    val ok = runCatching {
+                        open().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                        // Read through once: a cut-short database would hide the platform's details until deleted by hand.
+                        GZIPInputStream(tmp.inputStream()).use { gz -> val buf = ByteArray(64 * 1024); var n = 0L; while (true) { val r = gz.read(buf); if (r < 0) break; n += r }; n > 0 }
+                    }.onFailure { Log.w(TAG, "restore $platformId failed", it) }.getOrDefault(false)
+                    if (!(ok && tmp.renameTo(file(platformId)))) tmp.delete()
+                }
             }
         }
         changed()

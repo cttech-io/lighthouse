@@ -109,6 +109,14 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
             </intent-filter>
         </activity>
+        <!-- Restarts Lighthouse after a restore, from a process of its own (see RestartActivity). -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Hands ROMs to emulators as content:// URIs with a per-launch read grant (no file:// exposure). -->
         <provider
             android:name="androidx.core.content.FileProvider"

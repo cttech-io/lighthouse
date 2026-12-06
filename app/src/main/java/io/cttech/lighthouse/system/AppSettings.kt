@@ -154,7 +154,8 @@ class AppSettings(context: Context) {
      */
     var setupStep: Int
         get() = prefs.getInt(KEY_SETUP_STEP, 0)
-        set(value) { prefs.edit().putInt(KEY_SETUP_STEP, value).apply() }
+        // Written at once: a restore restarts Lighthouse straight after setting it.
+        set(value) { prefs.edit().putInt(KEY_SETUP_STEP, value).commit() }
 
     var wifiNameSource by mutableStateOf(enumPref(KEY_WIFI_NAME, WifiNameSource.Auto))
         private set
@@ -387,6 +388,15 @@ class AppSettings(context: Context) {
         prefs.edit().putLong(KEY_LAST_BACKUP, at).apply()
     }
 
+    /** A message to show once, the next time Lighthouse starts (what a restore did, said after its restart). */
+    fun setStartMessage(message: String) {
+        prefs.edit().putString(KEY_START_MESSAGE, message).commit()
+    }
+
+    /** The message from [setStartMessage], once: it's cleared as it's read. */
+    fun takeStartMessage(): String? =
+        prefs.getString(KEY_START_MESSAGE, null)?.also { prefs.edit().remove(KEY_START_MESSAGE).apply() }
+
     /** Every preference worth carrying to another device; not setup progress or per-device bookkeeping. */
     fun exportForBackup(): Map<String, Any> =
         prefs.all.filterKeys { it !in NOT_BACKED_UP }.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
@@ -464,9 +474,10 @@ class AppSettings(context: Context) {
         const val KEY_HOME_STATS = "home_stats"
         const val KEY_AUTO_BACKUP = "auto_backup"
         const val KEY_LAST_BACKUP = "last_backup_at"
+        const val KEY_START_MESSAGE = "start_message"
 
         /** Kept out of backups: setup progress, one-time notices and offers, and when this device last backed up. */
-        val NOT_BACKED_UP = setOf(KEY_SETUP_DONE, KEY_SETUP_STEP, KEY_CORE_HINTS, KEY_COVER_OFFERED, KEY_LAST_BACKUP, KEY_HAPTICS)
+        val NOT_BACKED_UP = setOf(KEY_SETUP_DONE, KEY_SETUP_STEP, KEY_CORE_HINTS, KEY_COVER_OFFERED, KEY_LAST_BACKUP, KEY_HAPTICS, KEY_START_MESSAGE)
 
         /** JSON maps keyed by game: moved onto the restoring device's games. */
         val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES)

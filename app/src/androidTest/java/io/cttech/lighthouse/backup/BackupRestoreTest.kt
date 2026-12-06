@@ -80,6 +80,10 @@ class BackupRestoreTest {
         settings.updateTheme("midnight")
         settings.updateGameEmulator(oldGta, "aethersx2")
         settings.updateSetupDone(true)
+        // Downloaded game info: a platform database and a Wikipedia answer.
+        val info = File(context.filesDir, "gameinfo").apply { mkdirs() }
+        java.util.zip.GZIPOutputStream(info.resolve("ps2.tsv.gz").outputStream()).bufferedWriter().use { it.write("GTA\tdetails\n") }
+        info.resolve("online.tsv").writeText("$oldGta\tGrand Theft Auto: San Andreas\n")
 
         val file = backups.backUp()
         assertTrue(file.isFile)
@@ -90,6 +94,7 @@ class BackupRestoreTest {
         dao.deleteGames(dao.allGames().map { it.id })
         dao.insertGames(listOf(game(newGta), game(chrome)))
         image.delete()
+        info.deleteRecursively()
         context.getSharedPreferences("lighthouse_settings", Context.MODE_PRIVATE).edit().clear().putBoolean("setup_done", true).commit()
 
         val restored = backups.restore(file)
@@ -104,6 +109,10 @@ class BackupRestoreTest {
         val cover = dao.covers().single()
         assertEquals(newGta, cover.gameKey)
         assertTrue(File(cover.path).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+
+        // Game details come back without going online, attached to the game on the new card.
+        assertEquals("GTA\tdetails", java.util.zip.GZIPInputStream(info.resolve("ps2.tsv.gz").inputStream()).bufferedReader().readText().trim())
+        assertEquals("$newGta\tGrand Theft Auto: San Andreas", info.resolve("online.tsv").readText().trim())
 
         // Settings are read again after the restart Lighthouse does after a restore.
         val after = AppSettings(context)

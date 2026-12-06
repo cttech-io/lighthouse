@@ -468,10 +468,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { backups.restore(found.file) }
                 .onSuccess { r ->
                     val missing = if (r.missing == 0) "" else " ${r.missing} of its ${r.games} games aren't on this device; they'll pick up their data if they're added with the same file name."
-                    _backup.update { it.copy(busy = "Restored.$missing Restarting…") }
+                    _backup.update { it.copy(busy = "Restored. Restarting…") }
                     beforeRestart()
-                    kotlinx.coroutines.delay(if (r.missing == 0) 1500 else 5000)
-                    io.cttech.lighthouse.backup.Backups.restart(getApplication())
+                    // Straight away: until the restart, the screens still show the old setup. What the restore did is
+                    // said once Lighthouse is back.
+                    settings.setStartMessage("Backup restored.$missing")
+                    io.cttech.lighthouse.RestartActivity.restart(getApplication())
                 }
                 .onFailure { e -> _backup.update { it.copy(busy = null, message = "Couldn't restore it: ${e.message ?: e.javaClass.simpleName}. Nothing was changed.") } }
         }

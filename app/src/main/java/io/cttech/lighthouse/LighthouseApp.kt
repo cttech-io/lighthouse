@@ -51,6 +51,8 @@ class LighthouseApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // RestartActivity's process only ends the old one and starts the new one: nothing to set up there.
+        if (getProcessName().endsWith(RestartActivity.PROCESS_SUFFIX)) return
         io.cttech.lighthouse.system.CrashReports.install(this) // saved on the device only; see CrashReports
         // Keep the Android tab in sync as apps are installed, updated or removed.
         val filter = IntentFilter().apply {

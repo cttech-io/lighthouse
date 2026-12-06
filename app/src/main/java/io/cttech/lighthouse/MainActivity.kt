@@ -50,6 +50,8 @@ open class MainActivity : ComponentActivity() {
         syncWindowState()
         val settings = (application as LighthouseApp).settings
         ButtonGlyphs.detected = ButtonGlyphs.forDevice(Build.MANUFACTURER, Build.MODEL)
+        // What a restore did, said once Lighthouse is back after restarting (RestartActivity).
+        settings.takeStartMessage()?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
         setContent {
             val themes by home.themes.collectAsStateWithLifecycle()
             val theme = themes.firstOrNull { it.id == settings.themeId } ?: themes.firstOrNull() ?: ThemeRepository.Fallback
@@ -154,8 +156,8 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
-        const val CATEGORY_SECONDARY_HOME = "android.intent.category.SECONDARY_HOME"
-        val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+    companion object {
+        private const val CATEGORY_SECONDARY_HOME = "android.intent.category.SECONDARY_HOME"
+        private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }

@@ -6,6 +6,8 @@
 - **Backup and restore** (Settings → System → Backup). One file holds your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info. It's saved in `Lighthouse/backups/` on internal storage, now or once a week (the newest 4 weekly ones are kept). Restore lists backups there on any storage and in `Download/`. Games are matched by platform and file name, so a backup fits a new device, a reset or games moved to another card; your current setup is backed up before a restore replaces it.
 - **Setup offers backups.** A new Backup step, after Your games, lists backups found on the device: restore one and Lighthouse restarts on the last step (Home app) with everything back. It also offers the weekly backup.
 - No "before a restore" backup when there's nothing to lose yet (a fresh install restoring from setup).
+- **Restores bring back all game details.** Backups now hold every downloaded platform database as well as the Steam and Wikipedia answers, so a restored device shows the same details without going online or turning on automatic game info.
+- **Lighthouse restarts reliably after a restore.** It now restarts itself straight away instead of relying on Android to bring the Home app back (on some devices it didn't, and HOME kept the old settings until reloaded). What the restore did is shown once it's back.
 
 **Fixed**
 - The privacy note in Settings → System → About now lists everything Lighthouse can go online for (game info, libretro box art from GitHub), not just covers.

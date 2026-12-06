@@ -1,7 +1,6 @@
 package io.cttech.lighthouse.backup
 
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.util.Log
@@ -106,7 +105,7 @@ class Backups(
                 val f = File(c.path).takeIf { c.path.isNotEmpty() && it.isFile } ?: continue
                 zip.putNextEntry(ZipEntry("covers/${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
-            for (f in gameInfo.onlineFiles()) {
+            for (f in gameInfo.backupFiles()) {
                 zip.putNextEntry(ZipEntry("gameinfo/${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
         }
@@ -161,7 +160,7 @@ class Backups(
     /**
      * Replaces this device's settings, favourites, collections, hidden items, play time, emulator choices, covers and
      * game info with [file]'s. A backup of the current state is saved first ("before-restore"), so a restore can be
-     * undone. Lighthouse should restart afterwards ([restart]) so everything is read again.
+     * undone. Lighthouse should restart afterwards (RestartActivity) so everything is read again.
      */
     suspend fun restore(file: File): Restored = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -184,11 +183,6 @@ class Backups(
                     images[name] = out.absolutePath
                 }
             }
-            val onlineFiles = ZipFile(file).use { zip ->
-                zip.entries().asSequence().filter { it.name.startsWith("gameinfo/") && !it.isDirectory }
-                    .associate { it.name.substringAfterLast('/') to zip.getInputStream(it).use { s -> s.readBytes() } }
-            }
-
             dao.restore(
                 favourites = data.favourites.map { FavouriteEntity(key(it.game), it.addedAt) },
                 plays = data.plays.map { PlayEntity(key(it.game), it.lastPlayedAt, it.launchCount) },
@@ -206,7 +200,11 @@ class Backups(
             coversDir.listFiles()?.filter { it.absolutePath !in used }?.forEach { it.delete() }
 
             restoreFolders(data.folders)
-            gameInfo.restore(data.typedNames, onlineFiles, key)
+            ZipFile(file).use { zip ->
+                val files = zip.entries().asSequence().filter { it.name.startsWith("gameinfo/") && !it.isDirectory }
+                    .associate { e -> e.name.substringAfterLast('/') to { zip.getInputStream(e) } }
+                gameInfo.restore(data.typedNames, files, key)
+            }
             settings.importFromBackup(data.settings, key)
 
             val games = data.gameKeys()
@@ -233,13 +231,5 @@ class Backups(
         const val BEFORE_RESTORE = "before-restore"
         private const val KEEP_AUTO = 4
         private const val WEEK = 7L * 24 * 60 * 60 * 1000
-
-        /** Starts Lighthouse afresh, so every setting, cache and screen is read again after a restore. */
-        fun restart(context: Context) {
-            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
-            context.startActivity(intent)
-            Runtime.getRuntime().exit(0)
-        }
     }
 }
