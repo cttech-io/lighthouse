@@ -1004,6 +1004,7 @@ internal val OpenSourceLibraries = listOf(
     OpenSourceLibrary("Accompanist Drawable Painter", "Apache-2.0", "https://github.com/google/accompanist"),
     OpenSourceLibrary("OkHttp and Okio", "Apache-2.0", "https://github.com/square/okhttp"),
     OpenSourceLibrary("ZXing", "Apache-2.0", "https://github.com/zxing/zxing"),
+    OpenSourceLibrary("Lumen (the crash-loop recovery screen's design)", "MIT", "https://github.com/mattxslv/Lumen"),
     OpenSourceLibrary("Fonts: Inter, Nunito, Lexend, Space Grotesk, Exo 2, Rajdhani, Pixelify Sans", "OFL-1.1", "https://fonts.google.com"),
 )
 

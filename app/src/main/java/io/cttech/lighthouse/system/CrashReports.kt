@@ -30,6 +30,7 @@ object CrashReports {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { save(app, format(DeviceInfo.current(), thread.name, error, System.currentTimeMillis())) }
+            runCatching { CrashGuard.get(app).crashed() }
             previous?.uncaughtException(thread, error)
         }
     }

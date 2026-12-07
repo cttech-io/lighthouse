@@ -7,6 +7,7 @@
 - **Setup offers backups.** A new Backup step, after Your games, lists backups found on the device: restore one and Lighthouse restarts on the last step (Home app) with everything back. It also offers the weekly backup.
 - No "before a restore" backup when there's nothing to lose yet (a fresh install restoring from setup).
 - **Restores bring back all game details.** Backups now hold every downloaded platform database as well as the Steam and Wikipedia answers, so a restored device shows the same details without going online or turning on automatic game info.
+- **A way out of a crash loop.** If Lighthouse stops on two starts in a row, a plain recovery screen opens instead of the home screen: open another home screen, choose the Home app, reset Lighthouse's settings (favourites, collections and play time stay) or try again. It also shows the last crash. A Home app that crashes on start could otherwise leave no way into the device. Design from [Lumen](https://github.com/mattxslv/Lumen) (MIT).
 - **Lighthouse restarts reliably after a restore.** It now restarts itself straight away instead of relying on Android to bring the Home app back (on some devices it didn't, and HOME kept the old settings until reloaded). What the restore did is shown once it's back.
 
 **Fixed**

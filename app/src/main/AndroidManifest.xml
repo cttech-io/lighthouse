@@ -35,6 +35,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- The recovery screen offers the device's other home screens. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <!-- Crash reports: offer "Email it" only when an email app is installed. -->
         <intent>
             <action android:name="android.intent.action.SENDTO" />
@@ -117,6 +122,16 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Opens instead of the home screen after Lighthouse crashed on its last starts (see RecoveryActivity). -->
+        <activity
+            android:name=".RecoveryActivity"
+            android:exported="false"
+            android:process=":recovery"
+            android:taskAffinity="io.cttech.lighthouse.recovery"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation" />
         <!-- Hands ROMs to emulators as content:// URIs with a per-launch read grant (no file:// exposure). -->
         <provider
             android:name="androidx.core.content.FileProvider"

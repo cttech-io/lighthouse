@@ -1,5 +1,6 @@
 package io.cttech.lighthouse
 
+import io.cttech.lighthouse.system.CrashGuard
 import io.cttech.lighthouse.system.ButtonGlyphs
 import android.os.Build
 import android.annotation.SuppressLint
@@ -46,6 +47,14 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Crashed on the last few starts: the recovery screen instead, before anything that might crash again runs.
+        val crashGuard = CrashGuard.get(this)
+        if (crashGuard.inLoop()) {
+            startActivity(RecoveryActivity.intent(this))
+            finish()
+            return
+        }
+        crashGuard.started()
         enableEdgeToEdge()
         syncWindowState()
         val settings = (application as LighthouseApp).settings
@@ -53,6 +62,12 @@ open class MainActivity : ComponentActivity() {
         // What a restore did, said once Lighthouse is back after restarting (RestartActivity).
         settings.takeStartMessage()?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
         setContent {
+            // On screen and still running a while after the first frame: this start didn't crash.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                kotlinx.coroutines.delay(CrashGuard.HEALTHY_AFTER_MS)
+                crashGuard.healthy()
+            }
             val themes by home.themes.collectAsStateWithLifecycle()
             val theme = themes.firstOrNull { it.id == settings.themeId } ?: themes.firstOrNull() ?: ThemeRepository.Fallback
             // Every Text reads LocalTextStyle, so one font family here restyles the whole interface.
