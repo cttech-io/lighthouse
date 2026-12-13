@@ -16,6 +16,7 @@ import io.cttech.lighthouse.data.db.SessionEntity
 import io.cttech.lighthouse.data.db.SourceEntity
 import io.cttech.lighthouse.metadata.GameInfoStore
 import io.cttech.lighthouse.system.AppSettings
+import io.cttech.lighthouse.theme.Wallpapers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,8 +32,8 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Backup and restore: one zip in Lighthouse/backups/ on internal storage with everything the user set up (see
- * [BackupData]). Copy it to an SD card or another device and restore it there: games are matched by platform and file
- * name ([KeyMatcher]), so it doesn't matter where the games sit on the new device.
+ * [BackupData]), and their own wallpaper. Copy it to an SD card or another device and restore it there: games are
+ * matched by platform and file name ([KeyMatcher]), so it doesn't matter where the games sit on the new device.
  *
  * Backups are listed from Lighthouse/backups/ on every storage volume and from Download/.
  */
@@ -45,6 +46,7 @@ class Backups(
     private val hasStorageAccess: () -> Boolean,
 ) {
     private val coversDir = File(context.filesDir, "covers")
+    private val wallpapers = Wallpapers(context)
     private val lock = Mutex()
 
     /** A backup file found on the device, with its header read. */
@@ -107,6 +109,9 @@ class Backups(
             }
             for (f in gameInfo.backupFiles()) {
                 zip.putNextEntry(ZipEntry("gameinfo/${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+            }
+            wallpapers.file(settings.wallpaperFile)?.let { f ->
+                zip.putNextEntry(ZipEntry("$WALLPAPER${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
         }
         // Written in full before it gets its real name, so a backup that's listed is never half written.
@@ -205,11 +210,25 @@ class Backups(
                     .associate { e -> e.name.substringAfterLast('/') to { zip.getInputStream(e) } }
                 gameInfo.restore(data.typedNames, files, key)
             }
+            restoreWallpaper(file)
             settings.importFromBackup(data.settings, key)
 
             val games = data.gameKeys()
             Restored(games.size, matcher.unmatched(games).size)
         }
+    }
+
+    /** The backup's own wallpaper replaces this device's (none in it: none here either; the setting says the same). */
+    private fun restoreWallpaper(file: File) {
+        var kept: String? = null
+        ZipFile(file).use { zip ->
+            val entry = zip.entries().asSequence().firstOrNull { it.name.startsWith(WALLPAPER) && !it.isDirectory } ?: return@use
+            val name = entry.name.substringAfterLast('/').takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: return@use
+            wallpapers.dir.mkdirs()
+            zip.getInputStream(entry).use { input -> File(wallpapers.dir, name).outputStream().use { input.copyTo(it) } }
+            kept = name
+        }
+        wallpapers.keepOnly(kept)
     }
 
     /** Folders added by hand or removed from detection, wherever they are on this device's storage. Existing ones stay. */
@@ -226,6 +245,7 @@ class Backups(
     companion object {
         private const val TAG = "LighthouseBackup"
         private const val MANIFEST = "backup.json"
+        private const val WALLPAPER = "wallpaper/"
         private const val PREFIX = "Lighthouse-backup-"
         const val AUTO = "auto"
         const val BEFORE_RESTORE = "before-restore"

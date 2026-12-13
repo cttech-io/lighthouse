@@ -354,6 +354,46 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _themes.value = themeRepo.loadAll(repo.storageRoots()) }
     }
 
+    // --- Your touches (own wallpaper, dim, accent) --------------------------------------------------
+    val wallpapers = io.cttech.lighthouse.theme.Wallpapers(app)
+
+    /** Images in Lighthouse/wallpapers/ on the device's storage. */
+    suspend fun wallpapersFound(): List<java.io.File> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallpapers.found(repo.storageRoots()) }
+
+    /** Copies the picked image in and uses it. False if it couldn't be read as an image. */
+    suspend fun useWallpaper(uri: android.net.Uri): Boolean = wallpapers.import(uri)?.also { settings.updateWallpaperFile(it) } != null
+
+    suspend fun useWallpaper(file: java.io.File): Boolean = wallpapers.import(file)?.also { settings.updateWallpaperFile(it) } != null
+
+    fun clearWallpaper() {
+        settings.updateWallpaperFile(null)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { wallpapers.keepOnly(null) }
+    }
+
+    fun resetThemeCustom() {
+        clearWallpaper()
+        settings.resetThemeCustom()
+    }
+
+    /**
+     * Saves [theme] (the current theme with the user's touches) as their own theme in Lighthouse/themes/ and switches
+     * to it, with the touches cleared since the theme now holds them. Returns its name, or null if it couldn't be saved.
+     */
+    suspend fun saveCustomTheme(theme: io.cttech.lighthouse.theme.LhTheme): String? {
+        if (!repo.hasStorageAccess()) return null
+        val name = if (theme.userTheme && theme.name.startsWith("My ")) theme.name else "My ${theme.name}"
+        val taken = _themes.value.map { it.id }.toSet()
+        val root = android.os.Environment.getExternalStorageDirectory()
+        val id = wallpapers.saveAsTheme(theme, name, root, taken) ?: return null
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { themeRepo.loadAll(repo.storageRoots()) }
+        _themes.value = loaded
+        val saved = loaded.firstOrNull { it.id == id } ?: return null
+        settings.updateTheme(saved.id)
+        resetThemeCustom()
+        return saved.name
+    }
+
     fun rescanLibrary() = repo.refreshAll(force = true)
 
     fun openApp(pkg: String) {

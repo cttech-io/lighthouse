@@ -248,6 +248,57 @@ class AppSettings(context: Context) {
         prefs.edit().putString(KEY_FONT, id).apply()
     }
 
+    /** The user's own wallpaper: a file name in [io.cttech.lighthouse.theme.Wallpapers.dir], or "" for the theme's backgrounds. */
+    var wallpaperFile by mutableStateOf(prefs.getString(KEY_WALLPAPER, "").orEmpty())
+        private set
+
+    fun updateWallpaperFile(name: String?) {
+        wallpaperFile = name.orEmpty()
+        prefs.edit().putString(KEY_WALLPAPER, wallpaperFile).apply()
+    }
+
+    var wallpaperScope by mutableStateOf(enumPref(KEY_WALLPAPER_SCOPE, io.cttech.lighthouse.theme.WallpaperScope.Everywhere))
+        private set
+
+    fun updateWallpaperScope(scope: io.cttech.lighthouse.theme.WallpaperScope) {
+        wallpaperScope = scope
+        prefs.edit().putString(KEY_WALLPAPER_SCOPE, scope.name).apply()
+    }
+
+    /** Black over the backgrounds, 0..0.9; negative: the theme's own scrim. */
+    var backgroundDim by mutableStateOf(prefs.getFloat(KEY_DIM, -1f))
+        private set
+
+    fun updateBackgroundDim(dim: Float?) {
+        backgroundDim = dim ?: -1f
+        prefs.edit().putFloat(KEY_DIM, backgroundDim).apply()
+    }
+
+    /** Accent colour as ARGB; 0: the theme's own. */
+    var accentArgb by mutableStateOf(prefs.getInt(KEY_ACCENT, 0))
+        private set
+
+    fun updateAccent(argb: Int?) {
+        accentArgb = argb ?: 0
+        prefs.edit().putInt(KEY_ACCENT, accentArgb).apply()
+    }
+
+    /** The touches as applied to a theme; [wallpaperDir] is where [wallpaperFile] lives. */
+    fun themeCustom(wallpaperDir: java.io.File) = io.cttech.lighthouse.theme.ThemeCustom(
+        wallpaper = wallpaperFile.takeIf { it.isNotEmpty() }?.let { java.io.File(wallpaperDir, it).absolutePath },
+        scope = wallpaperScope,
+        dim = backgroundDim.takeIf { it >= 0f },
+        accent = accentArgb.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) },
+    )
+
+    /** All the user's touches back to the theme's own (the wallpaper file itself is deleted by the caller). */
+    fun resetThemeCustom() {
+        updateWallpaperFile(null)
+        updateWallpaperScope(io.cttech.lighthouse.theme.WallpaperScope.Everywhere)
+        updateBackgroundDim(null)
+        updateAccent(null)
+    }
+
     var cardSize by mutableStateOf(enumPref(KEY_CARD_SIZE, CardSize.Medium))
         private set
 
@@ -468,6 +519,10 @@ class AppSettings(context: Context) {
         const val KEY_TS_EXIT_NODE = "tailscale_exit_node"
         const val KEY_TS_EXIT_LAN = "tailscale_exit_node_lan"
         const val KEY_CARD_SIZE = "card_size"
+        const val KEY_WALLPAPER = "wallpaper_file"
+        const val KEY_WALLPAPER_SCOPE = "wallpaper_scope"
+        const val KEY_DIM = "background_dim"
+        const val KEY_ACCENT = "accent_color"
         const val KEY_LAYOUT = "layout"
         const val KEY_HOME_ORDER = "home_section_order"
         const val KEY_HOME_HIDDEN = "home_sections_hidden"

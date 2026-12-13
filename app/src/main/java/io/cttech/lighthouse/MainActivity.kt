@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.cttech.lighthouse.system.DesktopMode
@@ -35,6 +36,7 @@ import androidx.compose.material3.LocalTextStyle
 import io.cttech.lighthouse.theme.LhFonts
 import io.cttech.lighthouse.theme.LocalLhTheme
 import io.cttech.lighthouse.theme.ThemeRepository
+import io.cttech.lighthouse.theme.customised
 import io.cttech.lighthouse.system.LocalAppSettings
 import io.cttech.lighthouse.ui.home.HomeScreen
 import io.cttech.lighthouse.ui.home.HomeViewModel
@@ -69,7 +71,10 @@ open class MainActivity : ComponentActivity() {
                 crashGuard.healthy()
             }
             val themes by home.themes.collectAsStateWithLifecycle()
-            val theme = themes.firstOrNull { it.id == settings.themeId } ?: themes.firstOrNull() ?: ThemeRepository.Fallback
+            val wallpaperDir = remember { java.io.File(filesDir, io.cttech.lighthouse.theme.Wallpapers.DIR) }
+            // The user's touches (own wallpaper, dim, accent) go on top of whichever theme is chosen.
+            val theme = (themes.firstOrNull { it.id == settings.themeId } ?: themes.firstOrNull() ?: ThemeRepository.Fallback)
+                .customised(settings.themeCustom(wallpaperDir))
             // Every Text reads LocalTextStyle, so one font family here restyles the whole interface.
             val font = LhFonts.resolve(settings.fontId, theme)
             CompositionLocalProvider(

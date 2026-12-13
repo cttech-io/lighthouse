@@ -7,6 +7,16 @@ A theme is a folder holding a `theme.json` and (optionally) background images.
 
 Choose a theme in **Settings → Appearance**.
 
+## Your touches (no theme.json needed)
+
+**Settings → Appearance → Your touches** changes any theme without writing a file:
+
+- **Wallpaper:** your own picture, from your photos or from images you put in **`Lighthouse/wallpapers/`** on any storage volume (pick those with the controller). Shown on HOME only or on every tab. The picture is copied into Lighthouse, so it stays if the card is removed, and it's included in backups.
+- **Dim backgrounds:** off to 75%, replacing the theme's `scrim`.
+- **Accent colour:** one of a set of colours, replacing the theme's `colors.accent`.
+
+They stay when you switch themes, like the font. **Save as a theme** writes the current theme with your touches (and your font) to `Lighthouse/themes/my-<theme>/`, with its images, and switches to it: a starting point for editing `theme.json` by hand, or for sharing.
+
 ## `theme.json`
 
 ```json

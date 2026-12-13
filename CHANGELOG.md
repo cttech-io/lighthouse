@@ -10,6 +10,8 @@
 - **A way out of a crash loop.** If Lighthouse stops on two starts in a row, a plain recovery screen opens instead of the home screen: open another home screen, choose the Home app, reset Lighthouse's settings (favourites, collections and play time stay) or try again. It also shows the last crash. A Home app that crashes on start could otherwise leave no way into the device. Design from [Lumen](https://github.com/mattxslv/Lumen) (MIT).
 - **Lighthouse restarts reliably after a restore.** It now restarts itself straight away instead of relying on Android to bring the Home app back (on some devices it didn't, and HOME kept the old settings until reloaded). What the restore did is shown once it's back.
 
+- **Your own wallpaper and accent colour.** Settings → Appearance → Your touches puts your own picture behind HOME (or every tab), from your photos or from `Lighthouse/wallpapers/` on your storage, and changes how much backgrounds are dimmed and the accent colour, on top of any theme. They stay when you switch themes and are in backups. **Save as a theme** makes them a theme of your own in `Lighthouse/themes/`, ready to share or edit.
+
 **Fixed**
 - The privacy note in Settings → System → About now lists everything Lighthouse can go online for (game info, libretro box art from GitHub), not just covers.
 

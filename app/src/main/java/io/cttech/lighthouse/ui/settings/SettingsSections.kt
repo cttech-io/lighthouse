@@ -80,6 +80,12 @@ import io.cttech.lighthouse.system.Tailscale
 import io.cttech.lighthouse.system.WifiNameSource
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.theme.LhTheme
+import io.cttech.lighthouse.theme.Accents
+import io.cttech.lighthouse.theme.DIM_STEPS
+import io.cttech.lighthouse.theme.WallpaperScope
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.roundToInt
 import io.cttech.lighthouse.ui.components.ControllerTextField
 import io.cttech.lighthouse.ui.components.PillButton
 import io.cttech.lighthouse.ui.components.rememberNavTick
@@ -517,7 +523,7 @@ internal fun ThemeSection(themes: List<LhTheme>, first: Modifier = Modifier) {
             ThemeCard(t, selected = t.id == settings.themeId, modifier = if (current) first else Modifier) { settings.updateTheme(t.id) }
         }
     }
-    Note("Add your own: put a folder with a theme.json (and background images) in Lighthouse/themes/ on your storage. See docs/THEMES.md in the Lighthouse repo.")
+    Note("Your touches below put your own wallpaper and colour on any theme. Or make a theme from scratch: put a folder with a theme.json (and background images) in Lighthouse/themes/ on your storage. See docs/THEMES.md in the Lighthouse repo.")
 }
 
 /** Interface font. "Theme's font" follows the theme; anything else sticks across themes. Changes apply at once. */
@@ -536,6 +542,100 @@ internal fun FontRow(modifier: Modifier = Modifier) {
         note = current.note + " ◀ ▶ to try each one: the whole interface switches as you go.",
     ) { settings.updateFont(it) }
 }
+
+/**
+ * The user's touches on top of the theme: their own wallpaper (from Lighthouse/wallpapers/ or the photo picker), how
+ * much backgrounds are dimmed and an accent colour. They stay when the theme changes; Save as a theme makes them one.
+ */
+@Composable
+internal fun CustomiseSection(vm: HomeViewModel, storageAccess: Boolean) {
+    val settings = LocalAppSettings.current
+    val overlay = LocalOverlayHost.current
+    val scope = rememberCoroutineScope()
+    val theme = Lh.theme
+    var status by remember { mutableStateOf<String?>(null) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { status = if (vm.useWallpaper(uri)) null else "Couldn't read that image" }
+    }
+    val hasWallpaper = settings.wallpaperFile.isNotEmpty()
+    val custom = hasWallpaper || settings.backgroundDim >= 0f || settings.accentArgb != 0
+    SectionTitle("Your touches")
+    val wallpaperRow = remember { FocusRequester() }
+    SettingRow(
+        "Wallpaper", if (hasWallpaper) "Your picture" else "Theme's", Modifier.focusRequester(wallpaperRow),
+        note = status ?: "Your own picture behind HOME, or behind everything. Choose one from your photos, or put " +
+            "images in Lighthouse/wallpapers/ on your storage to pick them here with the controller. 16:9 suits best.",
+    ) {
+        scope.launch {
+            val found = vm.wallpapersFound()
+            overlay.show(wallpaperRow) {
+                OptionPicker(
+                    title = "Wallpaper",
+                    options = listOf(WALLPAPER_THEME) + found.map { it.absolutePath } + WALLPAPER_PICK,
+                    selected = WALLPAPER_THEME.takeIf { !hasWallpaper },
+                    label = {
+                        when (it) {
+                            WALLPAPER_THEME -> "The theme's own"
+                            WALLPAPER_PICK -> "Choose from your photos…"
+                            else -> java.io.File(it).nameWithoutExtension
+                        }
+                    },
+                    detail = { if (it.startsWith("/")) "Lighthouse/wallpapers" else null },
+                    onPick = {
+                        overlay.close()
+                        status = null
+                        when (it) {
+                            WALLPAPER_THEME -> vm.clearWallpaper()
+                            WALLPAPER_PICK -> pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            else -> scope.launch { if (!vm.useWallpaper(java.io.File(it))) status = "Couldn't read ${java.io.File(it).name}" }
+                        }
+                    },
+                    onClose = overlay::close,
+                )
+            }
+        }
+    }
+    if (hasWallpaper) ChoiceRow(
+        label = "Wallpaper shows on",
+        options = WallpaperScope.entries,
+        selected = settings.wallpaperScope,
+        display = { if (it == WallpaperScope.Home) "HOME only" else "HOME and every tab" },
+        note = "HOME only: platform tabs keep the theme's backgrounds.",
+    ) { settings.updateWallpaperScope(it) }
+    ChoiceRow(
+        label = "Dim backgrounds",
+        options = listOf<Float?>(null) + DIM_STEPS,
+        selected = settings.backgroundDim.takeIf { it >= 0f },
+        display = { d -> if (d == null) "Theme's" else if (d == 0f) "Off" else "${(d * 100).roundToInt()}%" },
+        note = "Darkens the background images so text stays easy to read over a busy picture.",
+    ) { settings.updateBackgroundDim(it) }
+    ChoiceRow(
+        label = "Accent colour",
+        options = listOf<Int?>(null) + Accents.all.map { it.second.toArgb() },
+        selected = settings.accentArgb.takeIf { it != 0 },
+        display = { c -> if (c == null) "Theme's" else Accents.name(Color(c)) },
+        note = "Progress bars, sliders and the current-choice marks. ◀ ▶ to try each one: the interface changes as you go.",
+    ) { settings.updateAccent(it) }
+    var saveStatus by remember { mutableStateOf<String?>(null) }
+    SettingRow(
+        "Save as a theme", null,
+        enabled = custom && storageAccess,
+        note = saveStatus ?: if (!storageAccess) "Needs storage access (Settings → Library)."
+        else "Makes the theme with your touches (and your font) a theme of its own in Lighthouse/themes/, to keep or share.",
+    ) {
+        scope.launch {
+            val font = settings.fontId.takeIf { it != io.cttech.lighthouse.theme.LhFonts.THEME } ?: theme.font
+            saveStatus = vm.saveCustomTheme(theme.copy(font = font))?.let { "Saved as \"$it\", and now in use." } ?: "Couldn't save the theme."
+        }
+    }
+    SettingRow("Back to the theme's look", null, enabled = custom, note = "Removes your wallpaper, dim and accent colour.") {
+        status = null
+        vm.resetThemeCustom()
+    }
+}
+
+private const val WALLPAPER_THEME = "theme"
+private const val WALLPAPER_PICK = "pick"
 
 /** Layout and card size for the game shelves. */
 @Composable

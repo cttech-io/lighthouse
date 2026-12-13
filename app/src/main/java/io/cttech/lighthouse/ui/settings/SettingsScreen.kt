@@ -164,7 +164,7 @@ fun SettingsScreen(
                         // Up to 760dp wide, centred; narrower screens keep a margin on both sides.
                         Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             when (tab) {
-                                SettingsTab.Appearance -> { ThemeSection(themes, firstMod); FontRow(); ShelfSection() }
+                                SettingsTab.Appearance -> { ThemeSection(themes, firstMod); FontRow(); CustomiseSection(vm, info.storageAccess); ShelfSection() }
                                 SettingsTab.Home -> {
                                     HomeSectionsSection(collections, firstMod)
                                     PlatformsSection(vm, library)
