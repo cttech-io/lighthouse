@@ -6,7 +6,7 @@ An open-source, controller-first game launcher for Android handhelds.
 
 Lighthouse puts your emulated games, Android games, PC games and streaming in one library. Each platform gets its own tab, switched with the shoulder buttons, and a console-style HOME page sits in front of them all. It's built to be driven entirely from a controller. It has **no analytics or tracking**, and needs **no root** (root unlocks a few optional extras).
 
-> **Status:** v0.3.6. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
+> **Status:** v0.4.0. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
 
 ![HOME: favourites and continue playing](docs/screenshots/home.png)
 
@@ -53,7 +53,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Quick settings in the top bar (network, Bluetooth, volume, battery saver). With root, Wi-Fi, Bluetooth and battery saver switch silently. The network panel also shows a wired (Ethernet) connection, and if **Tailscale** is installed it turns Tailscale on and off and can switch to an exit node you name in Settings → System.
 - With root, a missing RetroArch core can be downloaded and installed from the "Core not installed" pop-up (from libretro's build server, only when you press the button).
 - Can be your **default Home app**: Back never leaves Lighthouse, and the Home button always returns to HOME.
-- Themes: four built in, or [write your own](docs/THEMES.md) with a `theme.json` and background images.
+- Themes: nine built in, or [write your own](docs/THEMES.md) with a `theme.json` and background images.
 
 **Backup and restore**
 - One file with your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info (Settings → System → Backup), saved in `Lighthouse/backups/`. Optionally once a week.

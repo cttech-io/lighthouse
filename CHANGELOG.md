@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-23)
 
 **New**
 - **Backup and restore** (Settings → System → Backup). One file holds your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info. It's saved in `Lighthouse/backups/` on internal storage, now or once a week (the newest 4 weekly ones are kept). Restore lists backups there on any storage and in `Download/`. Games are matched by platform and file name, so a backup fits a new device, a reset or games moved to another card; your current setup is backed up before a restore replaces it.
@@ -9,11 +9,15 @@
 - **Restores bring back all game details.** Backups now hold every downloaded platform database as well as the Steam and Wikipedia answers, so a restored device shows the same details without going online or turning on automatic game info.
 - **A way out of a crash loop.** If Lighthouse stops on two starts in a row, a plain recovery screen opens instead of the home screen: open another home screen, choose the Home app, reset Lighthouse's settings (favourites, collections and play time stay) or try again. It also shows the last crash. A Home app that crashes on start could otherwise leave no way into the device. Design from [Lumen](https://github.com/mattxslv/Lumen) (MIT).
 - **Lighthouse restarts reliably after a restore.** It now restarts itself straight away instead of relying on Android to bring the Home app back (on some devices it didn't, and HOME kept the old settings until reloaded). What the restore did is shown once it's back.
-
 - **Your own wallpaper and accent colour.** Settings → Appearance → Your touches puts your own picture behind HOME (or every tab), from your photos or from `Lighthouse/wallpapers/` on your storage, and changes how much backgrounds are dimmed and the accent colour, on top of any theme. They stay when you switch themes and are in backups. **Save as a theme** makes them a theme of your own in `Lighthouse/themes/`, ready to share or edit.
 
 **Fixed**
 - The privacy note in Settings → System → About now lists everything Lighthouse can go online for (game info, libretro box art from GitHub), not just covers.
+
+**Known issues** (fixes planned for 0.4.1)
+- If the storage is full, the automatic "before a restore" backup can fail and the restore still goes ahead. Make sure there's free space before you restore.
+- Games that are added after a restore, in a different folder from the one in the backup, don't pick up their saved data. Add your games first, then restore.
+- Starting Lighthouse without the SD card that holds your games takes those games off the shelves until the card is back, and they can then show as recently added.
 
 ## 0.3.6 (2026-12-02)
 
