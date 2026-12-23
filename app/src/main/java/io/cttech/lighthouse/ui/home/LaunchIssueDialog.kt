@@ -96,6 +96,9 @@ fun LaunchIssueDialog(
                     else -> "Core not installed" to coreMissingBody(issue, rootAvailable, coreInstall)
                 }
                 is LaunchResult.CoreUnchecked -> "Check you have the core" to coreHintBody(issue)
+                is LaunchResult.CardOut -> "SD card not inserted" to
+                    "${issue.title} is on an SD card that isn't in this device, or can't be read. Put the card in and it's ready to play. " +
+                    "If the card is gone for good, remove its folder in Settings → Library."
                 is LaunchResult.Failed -> "Couldn't start the game" to issue.message
                 is LaunchResult.Started -> "" to ""
             }
@@ -146,7 +149,7 @@ fun LaunchIssueDialog(
                         issue is LaunchResult.EmulatorMissing -> "Close"
                         else -> "OK"
                     },
-                    if ((issue is LaunchResult.EmulatorMissing && gets.isEmpty()) || issue is LaunchResult.Failed || finished) Modifier.focusRequester(first) else Modifier,
+                    if ((issue is LaunchResult.EmulatorMissing && gets.isEmpty()) || issue is LaunchResult.Failed || issue is LaunchResult.CardOut || finished) Modifier.focusRequester(first) else Modifier,
                     onClick = onDismiss)
             }
         }

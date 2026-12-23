@@ -419,20 +419,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val covers: Map<String, String>,
         val hidden: Set<String>,
         val collections: List<io.cttech.lighthouse.model.GameCollection>,
+        val offline: Set<String>,
     )
 
     /** Games with covers, hidden keys and collections; re-emits when tab/emulator/"counts as game" settings change. */
-    private val gamesAndCovers = combine(repo.games, repo.coverPaths, repo.hidden, repo.collections, settings.changes) { g, c, h, cs, _ ->
-        LibrarySnapshot(g, c, h.toSet(), cs)
+    private val gamesAndCovers = combine(repo.library, repo.coverPaths, repo.hidden, repo.collections, settings.changes) { g, c, h, cs, _ ->
+        LibrarySnapshot(g.games, c, h.toSet(), cs, g.offline)
     }
 
     /** The shelves and rows: goes through every game, so only when the library itself changes. [state] adds the tab. */
-    private val shelves = combine(gamesAndCovers, repo.favourites, repo.plays, repo.scanInfo) { (allGames, covers, hiddenKeys, collections), favKeys, plays, scan ->
+    private val shelves = combine(gamesAndCovers, repo.favourites, repo.plays, repo.scanInfo) { (allGames, covers, hiddenKeys, collections, offline), favKeys, plays, scan ->
         val hiddenTabs = settings.hiddenTabs
         // Hidden items, and everything on a hidden platform, stay out of the shelves (the app drawer still has apps).
         val games = allGames.filter { it.key !in hiddenKeys && it.platformId !in hiddenTabs }
         val hiddenUi = allGames.filter { it.key in hiddenKeys }.map { it.toUi(settings.gameOverrides, ::shortcutSource) }
-        val ui = games.map { it.toUi(settings.gameOverrides, ::shortcutSource).copy(coverPath = covers[it.key]) }
+        val ui = games.map { it.toUi(settings.gameOverrides, ::shortcutSource).copy(coverPath = covers[it.key], offline = it.key in offline) }
         val byPlatform = ui.groupBy { it.platformId }
         val byKey = ui.associateBy { it.key }
         val platformTabs = orderedPlatforms(settings)

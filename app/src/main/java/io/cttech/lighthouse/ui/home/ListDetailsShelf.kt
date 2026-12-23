@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -153,7 +154,7 @@ private fun ListRow(
             }
             .semantics {
                 contentDescription = game.title
-                if (isFavourite) stateDescription = "Favourite"
+                io.cttech.lighthouse.ui.components.spokenState(isFavourite, game.offline)?.let { stateDescription = it }
                 customActions = listOf(
                     CustomAccessibilityAction(if (isFavourite) "Remove from favourites" else "Add to favourites") { onToggleFavourite(); true },
                     CustomAccessibilityAction("Options") { onOptions(); true },
@@ -172,11 +173,12 @@ private fun ListRow(
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 28.dp, height = 40.dp).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.35f))) {
+        Box(Modifier.size(width = 28.dp, height = 40.dp).alpha(if (game.offline) 0.5f else 1f).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.35f))) {
             val path = game.coverPath
             if (path != null) {
                 val request = remember(path) { ImageRequest.Builder(context).data(File(path)).size(84, 120).build() }
-                AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                    colorFilter = if (game.offline) io.cttech.lighthouse.ui.components.Greyscale else null)
             } else if (game.packageName != null) {
                 // Apps without a cover: their icon, as on the cards.
                 io.cttech.lighthouse.ui.components.rememberAppIcon(game.packageName)?.let {
@@ -187,13 +189,14 @@ private fun ListRow(
         Spacer(Modifier.width(12.dp))
         Text(
             game.title,
-            color = if (focused) Lh.colors.text else Lh.colors.text.copy(alpha = 0.82f),
+            color = if (game.offline) Lh.colors.textMuted.copy(alpha = if (focused) 1f else 0.7f) else if (focused) Lh.colors.text else Lh.colors.text.copy(alpha = 0.82f),
             fontSize = 16.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (game.offline) Text("SD card out", color = Lh.colors.textMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         if (isFavourite) Text("★", color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
     }
 }

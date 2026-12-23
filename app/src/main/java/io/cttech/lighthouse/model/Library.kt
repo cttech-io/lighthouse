@@ -16,6 +16,8 @@ data class Game(
     val coverPath: String? = null,
     /** Counts towards Continue playing (automatic guess, or the user's override). */
     val isGame: Boolean = true,
+    /** Its SD card is out: shown greyed out, and can't be played until the card is back. */
+    val offline: Boolean = false,
 )
 
 /** A home tab: either a real platform or a virtual view such as Favourites. */

@@ -72,13 +72,27 @@ class LibraryRepository(
     private val watcher = storage.createWatcher { platformId -> scheduleRescan(platformId) }
 
     /**
-     * ROM folders on a card that's out. Their games stay in the database, so dates, covers and favourites are as they
-     * were when the card is back, but they're off the shelves: they couldn't be played.
+     * ROM folders on a card that's out. Their games stay in the database and on the shelves (greyed out), so dates, covers
+     * and favourites are as they were when the card is back.
      */
     private val offlineFolders = MutableStateFlow<List<String>>(emptyList())
 
-    val games: Flow<List<GameEntity>> = combine(dao.observeGames(), offlineFolders) { list, offline -> list.filterNot { it.isIn(offline) } }
-        .onEach { list -> lastGames = list.associateBy { it.key } }
+    // Known before the first scan, so a start without the card shows its games greyed out from the beginning.
+    init { scope.launch { lock.withLock { offlineFolders.value = activeSources().map { it.path }.filter(::offlineNow) } } }
+
+    /** The library's games, and the keys of those whose card is out. */
+    data class Library(val games: List<GameEntity>, val offline: Set<String>)
+
+    val library: Flow<Library> = combine(dao.observeGames(), offlineFolders) { list, folders ->
+        val (offline, here) = list.partition { it.isIn(folders) }
+        if (offline.isEmpty()) return@combine Library(list, emptySet())
+        // Another copy that can be played now (on internal storage, say) stands in for the one on the card.
+        val playable = here.mapTo(HashSet()) { it.platformId to it.sortTitle }
+        val out = offline.filter { (it.platformId to it.sortTitle) !in playable }.mapTo(HashSet()) { it.key }
+        Library(list.filter { !it.isIn(folders) || it.key in out }, out)
+    }.onEach { l -> lastGames = l.games.associateBy { it.key } }
+
+    val games: Flow<List<GameEntity>> = library.map { it.games }
     /** gameKey -> cover file path. */
     val coverPaths: Flow<Map<String, String>> =
         dao.observeCovers().map { list -> list.filter { it.path.isNotEmpty() }.associate { it.gameKey to it.path } } // "none" = removed
@@ -398,7 +412,7 @@ class LibraryRepository(
         val paths = sources.map { it.path }
         val roms = RomScanner.scan(def, paths.map(::File).filter { it.isDirectory })
         // Checked after the scan: a card pulled out during it would otherwise read as its games being deleted.
-        val offline = paths.filter { isOffline?.invoke(it) ?: folderOffline(it) }
+        val offline = paths.filter(::offlineNow)
         offlineFolders.update { before -> (before.filterNot { it in paths } + offline).distinct() }
         val existing = dao.games(platformId, GameKind.ROM)
         val known = existing.mapTo(HashSet()) { it.locator }
@@ -440,6 +454,8 @@ class LibraryRepository(
     }
 
     private fun GameEntity.isIn(folders: List<String>) = kind == GameKind.ROM && folders.any { locator.startsWith("$it/") }
+
+    private fun offlineNow(path: String): Boolean = isOffline?.invoke(path) ?: folderOffline(path)
 
     /** A deleted folder on storage that's there isn't offline: its games are gone. */
     private fun folderOffline(path: String): Boolean = folderIsOffline(path, storageRoots().map { it.absolutePath }) { p ->
