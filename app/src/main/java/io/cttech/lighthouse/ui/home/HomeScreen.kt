@@ -119,6 +119,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val playTime by vm.playTime.collectAsStateWithLifecycle()
     val pickerFor by vm.covers.pickerFor.collectAsStateWithLifecycle()
     val collectionsFor by vm.collectionsFor.collectAsStateWithLifecycle()
+    val discsFor by vm.discsFor.collectAsStateWithLifecycle()
     val emulatorFor by vm.emulatorFor.collectAsStateWithLifecycle()
     val detailsFor by vm.detailsFor.collectAsStateWithLifecycle()
     val movingFavourite by vm.movingFavourite.collectAsStateWithLifecycle()
@@ -141,7 +142,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
         }
     }
     val accessPrompt = state.showAccessPrompt && !setupOpen // setup asks for access itself
-    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
+    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
     val showCoverOffer = coverOffer.isNotEmpty() && !busy
     val overlay = busy || showCoverOffer
 
@@ -156,6 +157,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             pickerFor != null -> vm.covers.closePicker()
             collectionsFor != null -> vm.closeCollections()
             emulatorFor != null -> vm.closeEmulatorPicker()
+            discsFor != null -> vm.closeDiscs()
             optionsFor != null -> vm.closeOptions()
             detailsFor != null -> vm.closeDetails()
             movingFavourite != null -> vm.finishMovingFavourite()
@@ -181,6 +183,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             vm.covers.closePicker()
             vm.closeCollections()
             vm.closeEmulatorPicker()
+            vm.closeDiscs()
             vm.closeDetails()
             vm.finishMovingFavourite()
             vm.dismissLaunchIssue()
@@ -337,7 +340,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     onPlay = { vm.launch(g) },
                     onToggleFavourite = { vm.toggleFavourite(g) },
                     onChangeCover = { vm.openCoverPicker(g) },
-                    active = pickerFor == null,
+                    active = pickerFor == null && discsFor == null,
                     onClose = { vm.closeDetails(); refocusToken++ },
                 )
             }
@@ -397,6 +400,20 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                         onClose = { vm.closeEmulatorPicker(); refocusToken++ },
                     )
                 }
+            }
+            discsFor?.let { choice ->
+                // Opened from a details page: focus goes back to its Play button, not to the shelf behind.
+                fun close() { vm.closeDiscs(); if (detailsFor == null) refocusToken++ }
+                ProvideHints(popupHints()) { if (it == "B") close() }
+                io.cttech.lighthouse.ui.settings.OptionPicker(
+                    title = "${choice.game.title}: which disc?",
+                    options = choice.discs,
+                    selected = choice.last,
+                    label = { it.label },
+                    detail = { if (it == choice.last) "Played last" else null },
+                    onPick = { close(); vm.playDisc(choice.game, it) },
+                    onClose = ::close,
+                )
             }
             pickerFor?.let { g ->
                 CoverPicker(

@@ -407,11 +407,21 @@ class AppSettings(context: Context) {
         changed()
     }
 
+    /** Game key -> file name of the disc last played, for games with several and no playlist. */
+    var lastDiscs = readMap(KEY_LAST_DISC)
+        private set
+
+    fun rememberDisc(key: String, fileName: String) {
+        lastDiscs = lastDiscs + (key to fileName)
+        writeMap(KEY_LAST_DISC, lastDiscs)
+    }
+
     /** A game's file moved ([moves]: old key -> new key): its emulator and "counts as a game" choices go along. */
     fun moveGames(moves: Map<String, String>) {
         fun <V> Map<String, V>.moved(): Map<String, V>? =
             if (keys.none { it in moves }) null else filterKeys { it in moves }.mapKeys { moves.getValue(it.key) } + filterKeys { it !in moves }
         gameEmulators.moved()?.let { gameEmulators = it; writeMap(KEY_GAME_EMULATORS, it) }
+        lastDiscs.moved()?.let { lastDiscs = it; writeMap(KEY_LAST_DISC, it) }
         gameOverrides.moved()?.let { m -> gameOverrides = m; writeMap(KEY_GAME_OVERRIDES, m.mapValues { if (it.value) "1" else "0" }) }
     }
 
@@ -524,6 +534,7 @@ class AppSettings(context: Context) {
         const val KEY_TAB_LABELS = "tab_labels"
         const val KEY_EMULATORS = "emulator_choice"
         const val KEY_GAME_EMULATORS = "game_emulator_choice"
+        const val KEY_LAST_DISC = "last_disc"
         const val KEY_GAME_OVERRIDES = "game_overrides"
         const val KEY_WIFI_NAME = "wifi_name_source"
         const val KEY_TS_EXIT_NODE = "tailscale_exit_node"
@@ -548,7 +559,7 @@ class AppSettings(context: Context) {
         private val SETS = setOf(KEY_HIDDEN_TABS, KEY_HOME_HIDDEN)
         private val STRINGS = setOf(
             KEY_HAPTIC_STRENGTH, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
-            KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
+            KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
             KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_ORDER,
         )
 
@@ -563,7 +574,7 @@ class AppSettings(context: Context) {
         }
 
         /** JSON maps keyed by game: moved onto the restoring device's games. */
-        val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES)
+        val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC)
     }
 }
 
