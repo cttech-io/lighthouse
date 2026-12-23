@@ -55,7 +55,7 @@ class LibraryRepositoryTest {
         File(root, path).apply { parentFile!!.mkdirs(); writeText("x"); setLastModified(modified) }
 
     private fun repo(online: suspend () -> Unit = {}, onError: (Throwable) -> Unit = {}) =
-        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out })
+        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out }, roots = { emptyList() })
 
     private suspend fun roms() = dao.allGames().filter { it.kind == GameKind.ROM }
     private suspend fun LibraryRepository.shelves() = games.first().filter { it.kind == GameKind.ROM }.map { File(it.locator).name }
@@ -139,6 +139,30 @@ class LibraryRepositoryTest {
         repo.toggleFavourite("ps2|x")
         withTimeout(10_000) { failed.await() }
         Unit
+    }
+
+    @Test fun aSessionStaysOpenUntilItsAppPlaysSomethingElse() = runBlocking {
+        val repo = repo()
+        repo.startSession("psp|a", "org.ppsspp.ppsspp")
+        until { dao.sessions().size == 1 }
+        repo.updateSessions() // back in Lighthouse
+        repo.startSession("gba|b", "com.retroarch")
+        until { dao.sessions().size == 2 }
+        assertEquals(setOf("psp|a", "gba|b"), dao.openSessions().map { it.gameKey }.toSet())
+
+        repo.startSession("psp|c", "org.ppsspp.ppsspp")
+        until { dao.sessions().size == 3 }
+        assertEquals(setOf("gba|b", "psp|c"), dao.openSessions().map { it.gameKey }.toSet())
+
+        repo.closeSessions("com.retroarch") // opened from the app drawer
+        until { dao.openSessions().map { it.gameKey } == listOf("psp|c") }
+    }
+
+    @Test fun aSessionFromDaysAgoEndsAndKeepsItsTime() = runBlocking {
+        dao.insertSession(io.cttech.lighthouse.data.db.SessionEntity(gameKey = "psp|a", packageName = "p", startedAt = OLD, playedMs = 60_000))
+        repo().updateSessions()
+        until { dao.openSessions().isEmpty() }
+        assertEquals(60_000L, dao.sessions().single().playedMs)
     }
 
     private companion object { const val OLD = 1_000_000_000_000L }

@@ -57,6 +57,8 @@ class LibraryRepository(
     private val onError: (Throwable) -> Unit = {},
     /** Whether a ROM folder can't be read right now although it hasn't been deleted: its SD card is out. */
     private val isOffline: ((path: String) -> Boolean)? = null,
+    /** Storage to look for games on, instead of the device's own (tests). */
+    private val roots: (() -> List<File>)? = null,
 ) {
     // Lighthouse is the Home app: a full disk or a database error here must never take it down.
     private val scope = CoroutineScope(
@@ -197,26 +199,38 @@ class LibraryRepository(
 
     private val sessionLock = Mutex()
 
-    /** Opens a play session for [key]; [pkg] is the app that was started. Finished by [finishSessions]. */
-    fun startSession(key: String, pkg: String) {
-        val now = System.currentTimeMillis()
-        scope.launch { sessionLock.withLock { dao.insertSession(SessionEntity(gameKey = key, packageName = pkg, startedAt = now)) } }
-    }
-
     /**
-     * Lighthouse is back in front: every open session ends now, with the time its app was really in front.
-     * Sessions left open by a restart of Lighthouse are finished the same way.
+     * Opens a play session for [key]; [pkg] is the app that was started. It stays open when you come back to Lighthouse,
+     * so a game returned to from recents keeps counting. Another game in the same app ends it: from then on that app's
+     * time belongs to the new game.
      */
-    fun finishSessions() {
+    fun startSession(key: String, pkg: String) {
         val now = System.currentTimeMillis()
         scope.launch {
             sessionLock.withLock {
-                for (s in dao.openSessions()) {
-                    val played = PlayTime.measure(app, s.packageName, s.startedAt, now)
-                    dao.finishSession(s.id, now, played)
-                    Log.i(TAG, "session ${s.gameKey}: ${played?.let { "${it / 1000} s" } ?: "not measured"}")
-                }
+                measureSessions(now) { it.packageName == pkg }
+                dao.insertSession(SessionEntity(gameKey = key, packageName = pkg, startedAt = now))
             }
+        }
+    }
+
+    /** [pkg] was opened by itself, not with a game: what it does from now on isn't the last game's play time. */
+    fun closeSessions(pkg: String) {
+        val now = System.currentTimeMillis()
+        scope.launch { sessionLock.withLock { measureSessions(now) { it.packageName == pkg } } }
+    }
+
+    /** Lighthouse is back in front: measures every open session so far. Ones started over a day ago end. */
+    fun updateSessions() {
+        val now = System.currentTimeMillis()
+        scope.launch { sessionLock.withLock { measureSessions(now) { PlayTime.isOver(it.startedAt, now) } } }
+    }
+
+    private suspend fun measureSessions(now: Long, ends: (SessionEntity) -> Boolean) {
+        for (s in dao.openSessions()) {
+            val played = PlayTime.measure(app, s.packageName, s.startedAt, minOf(now, s.startedAt + PlayTime.MAX_SESSION_MS))
+            dao.updateSession(s.id, now.takeIf { ends(s) }, played)
+            Log.i(TAG, "session ${s.gameKey}: ${played?.let { "${it / 1000} s" } ?: "not measured"}")
         }
     }
 
@@ -457,7 +471,9 @@ class LibraryRepository(
             }
 
     /** Mounted storage volumes (internal, SD…); also where user themes and covers are looked up. */
-    fun storageRoots(): List<File> =
+    fun storageRoots(): List<File> = roots?.invoke() ?: mountedVolumes()
+
+    private fun mountedVolumes(): List<File> =
         app.getSystemService(StorageManager::class.java).storageVolumes
             .filter { it.state == android.os.Environment.MEDIA_MOUNTED }
             .mapNotNull { it.directory }

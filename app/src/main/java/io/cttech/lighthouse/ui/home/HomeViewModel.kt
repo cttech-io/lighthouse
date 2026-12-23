@@ -58,8 +58,6 @@ data class HomeState(
     val played: Set<String> = emptySet(),
     /** The user's collections, for the game menu's "Collections" and Settings. */
     val collections: List<io.cttech.lighthouse.model.GameCollection> = emptyList(),
-    /** Last focused game per tab, so switching tabs (or a rescan) returns you to the same game. */
-    val focusByTab: Map<String, FocusMemory> = emptyMap(),
     val gamesByTab: Map<String, List<Game>> = emptyMap(),
     /** +1 / -1: direction of the last tab move, for the slide animation (survives wrap-around). */
     val tabDirection: Int = 1,
@@ -74,10 +72,10 @@ data class HomeState(
     /** Everything on the shelves (not hidden items or hidden platforms), for Search. */
     val library: List<Game> get() = gamesByTab.values.flatten()
 
-    /** Index of the remembered game; if it has gone (deleted), its old position, clamped. */
-    fun focusIndexFor(tab: HomeTab): Int {
+    /** Index of the remembered game ([mem]); if it has gone (deleted), its old position, clamped. */
+    fun focusIndexFor(tab: HomeTab, mem: FocusMemory?): Int {
         val games = gamesFor(tab)
-        val mem = focusByTab[tab.key] ?: return 0
+        if (mem == null) return 0
         val byKey = games.indexOfFirst { it.key == mem.gameKey }
         return if (byKey >= 0) byKey else mem.index.coerceIn(0, (games.size - 1).coerceAtLeast(0))
     }
@@ -89,7 +87,6 @@ data class FocusMemory(val gameKey: String, val index: Int)
 private data class UiPrefs(
     /** null until the user picks a tab: then we start on Favs if it has anything, else the first tab with games. */
     val selectedKey: String? = null,
-    val focusByTab: Map<String, FocusMemory> = emptyMap(),
     val tabDirection: Int = 1,
     val hasAccess: Boolean = true,
     val accessDismissed: Boolean = false,
@@ -315,12 +312,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Closes the game menu and picks the card up on HOME's Favourites row (from any tab). */
     fun startMovingFavourite(game: Game) {
         _optionsFor.value = null
-        prefs.update {
-            it.copy(
-                selectedKey = HomeTab.Home.key, tabDirection = -1,
-                focusByTab = it.focusByTab + (HomeTab.Home.key to FocusMemory("$FAVOURITES_ROW|${game.key}", 0)),
-            )
-        }
+        rememberFocus(HomeTab.Home, FocusMemory("$FAVOURITES_ROW|${game.key}", 0))
+        prefs.update { it.copy(selectedKey = HomeTab.Home.key, tabDirection = -1) }
         _movingFavourite.value = game.key
     }
 
@@ -404,9 +397,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openApp(pkg: String) {
         getApplication<Application>().packageManager.getLaunchIntentForPackage(pkg)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { getApplication<Application>().startActivity(it) }
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let {
+                repo.closeSessions(pkg) // an emulator opened by itself may play anything: not the last game's time
+                runCatching { getApplication<Application>().startActivity(it) }
+                    .onFailure { e -> _launchIssue.value = LaunchResult.Failed("Couldn't open this app: ${e.message}") }
+            }
     }
     private val prefs = MutableStateFlow(UiPrefs(hasAccess = repo.hasStorageAccess()))
+
+    private val _focus = MutableStateFlow<Map<String, FocusMemory>>(emptyMap())
+    /**
+     * Last focused game per tab, so switching tabs (or a rescan) returns you to the same game. Not part of [state]:
+     * it changes on every D-pad press, and only the shelf on screen needs it.
+     */
+    val focus: StateFlow<Map<String, FocusMemory>> = _focus
+
+    private fun rememberFocus(tab: HomeTab, mem: FocusMemory) = _focus.update { if (it[tab.key] == mem) it else it + (tab.key to mem) }
 
     private data class LibrarySnapshot(
         val games: List<GameEntity>,
@@ -420,7 +426,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         LibrarySnapshot(g, c, h.toSet(), cs)
     }
 
-    val state: StateFlow<HomeState> = combine(gamesAndCovers, repo.favourites, repo.plays, repo.scanInfo, prefs) { (allGames, covers, hiddenKeys, collections), favKeys, plays, scan, p ->
+    /** The shelves and rows: goes through every game, so only when the library itself changes. [state] adds the tab. */
+    private val shelves = combine(gamesAndCovers, repo.favourites, repo.plays, repo.scanInfo) { (allGames, covers, hiddenKeys, collections), favKeys, plays, scan ->
         val hiddenTabs = settings.hiddenTabs
         // Hidden items, and everything on a hidden platform, stay out of the shelves (the app drawer still has apps).
         val games = allGames.filter { it.key !in hiddenKeys && it.platformId !in hiddenTabs }
@@ -456,16 +463,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             libraryAppKeys = allGames.filter { it.platformId == PlatformCatalog.ANDROID }.mapTo(HashSet()) { it.key },
             hiddenKeys = hiddenKeys,
             statusLine = statusLine(games, scan),
-            // Home always has something (at least the Platforms row), so it is the natural starting tab.
-            selectedTab = tabs.indexOfFirst { it.key == (p.selectedKey ?: HomeTab.Home.key) }.coerceAtLeast(0),
             favourites = favKeys.toSet(),
             played = plays.mapTo(HashSet()) { it.gameKey },
             collections = collections,
-            focusByTab = p.focusByTab,
             gamesByTab = gamesByTab,
+            loaded = true,
+        )
+    }
+
+    val state: StateFlow<HomeState> = combine(shelves, prefs) { lib, p ->
+        lib.copy(
+            // Home always has something (at least the Platforms row), so it is the natural starting tab.
+            selectedTab = lib.tabs.indexOfFirst { it.key == (p.selectedKey ?: HomeTab.Home.key) }.coerceAtLeast(0),
             tabDirection = p.tabDirection,
             showAccessPrompt = !p.hasAccess && !p.accessDismissed && repo.storageAccessIntent() != null,
-            loaded = true,
         )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default) // build state off the main thread
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeState())
@@ -529,7 +540,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Called from Activity.onResume: re-check permission (it may have just been granted) and rescan. */
     fun onResume() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { backups.backUpIfDue() }
-        repo.finishSessions()
+        repo.updateSessions()
         reloadThemes()
         prefs.update { it.copy(hasAccess = repo.hasStorageAccess()) }
         repo.refreshAll()
@@ -546,9 +557,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Home button: back to the HOME tab, top-left item (or where you were, per Settings → Controls). */
     fun onHomePressed() {
         val keepPlace = settings.homeButton == io.cttech.lighthouse.system.HomeButtonAction.LastPosition
-        prefs.update {
-            it.copy(selectedKey = HomeTab.Home.key, tabDirection = -1, focusByTab = if (keepPlace) it.focusByTab else it.focusByTab - HomeTab.Home.key)
-        }
+        if (!keepPlace) _focus.update { it - HomeTab.Home.key }
+        prefs.update { it.copy(selectedKey = HomeTab.Home.key, tabDirection = -1) }
         _homePresses.tryEmit(Unit)
     }
 
@@ -572,8 +582,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onFocused(tab: HomeTab, index: Int) {
         val game = state.value.gamesFor(tab).getOrNull(index) ?: return
-        val mem = FocusMemory(game.key, index)
-        prefs.update { if (it.focusByTab[tab.key] == mem) it else it.copy(focusByTab = it.focusByTab + (tab.key to mem)) }
+        rememberFocus(tab, FocusMemory(game.key, index))
     }
 
     fun toggleFavourite(game: Game) = repo.toggleFavourite(game.key)
@@ -605,10 +614,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Home remembers the focused item by key, across all its rows. */
-    fun onHomeFocused(itemKey: String) = prefs.update {
-        val mem = FocusMemory(itemKey, 0)
-        if (it.focusByTab[HomeTab.Home.key] == mem) it else it.copy(focusByTab = it.focusByTab + (HomeTab.Home.key to mem))
-    }
+    fun onHomeFocused(itemKey: String) = rememberFocus(HomeTab.Home, FocusMemory(itemKey, 0))
 
     // Last in the class, so everything above exists: read the library's stored game info once, in the background,
     // as soon as the library is loaded, and again (quietly, keeping what's shown) when stored info changes.

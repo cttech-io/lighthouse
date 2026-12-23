@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (0.5.0)
+
+**Changed**
+- **Moving around takes less work.** Each D-pad press used to rebuild the whole library behind the screen. With 3,000 games, a press now needs about a quarter to 40% less processor time.
+- **The clock follows Android's 24-hour setting.** It always showed 24-hour time before.
+
+**Fixed**
+- **Play time counts when you go back to a game from recents.** It used to stop the first time you returned to Lighthouse. A game's time ends when its app starts another game, when you open that app by itself from the app drawer, or after a day.
+- **The clock is right as soon as the device wakes.** It could show the old time for up to a minute.
+- An app in the drawer that can't be opened shows a message instead of closing Lighthouse.
+
 ## 0.4.1 (2026-12-24)
 
 **Fixed**

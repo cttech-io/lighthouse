@@ -27,6 +27,12 @@ object PlayTime {
     /** Fallback when the system has no per-app page: the full list. */
     fun listIntent(): Intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Android only keeps usage events for a few days, and reading them takes longer the further back it goes. */
+    const val MAX_SESSION_MS = 24 * 3_600_000L
+
+    /** Also when the clock was set back to before the session started. */
+    internal fun isOver(startedAt: Long, now: Long) = now - startedAt !in 0..MAX_SESSION_MS
+
     /** Milliseconds [pkg] spent in front between [from] and [to]; null without Usage access. */
     fun measure(context: Context, pkg: String, from: Long, to: Long): Long? {
         if (!hasAccess(context)) return null

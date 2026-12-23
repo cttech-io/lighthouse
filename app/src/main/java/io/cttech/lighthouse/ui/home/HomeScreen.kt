@@ -259,21 +259,28 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 label = "homeBody",
             ) { (shownTab, layout) ->
                 val games = state.gamesFor(shownTab)
-                val actions = CardActions(
-                    accent = shownTab.accent(),
-                    favourites = state.favourites,
-                    onFocused = { i -> vm.onFocused(shownTab, i) },
-                    onLaunch = vm::launch,
-                    onToggleFavourite = vm::toggleFavourite,
-                    onOptions = vm::openOptions,
-                )
+                // Kept while nothing in it changes, so moving along a shelf doesn't redraw every card on it.
+                val actions = remember(shownTab, state.favourites) {
+                    CardActions(
+                        accent = shownTab.accent(),
+                        favourites = state.favourites,
+                        onFocused = { i -> vm.onFocused(shownTab, i) },
+                        onLaunch = vm::launch,
+                        onToggleFavourite = vm::toggleFavourite,
+                        onOptions = vm::openOptions,
+                    )
+                }
+                // Collected here, not at the top: a D-pad press then only touches the shelf, not the whole screen.
+                val focus by vm.focus.collectAsStateWithLifecycle()
+                val remembered = focus[shownTab.key]
+                val focusIndex = remember(state, shownTab, remembered) { state.focusIndexFor(shownTab, remembered) }
                 // Re-key on size so removing the focused favourite rebuilds the shelf and restores focus.
                 key(games.size) {
                     when {
                         shownTab is HomeTab.Home -> HomeDashboard(
                             rows = state.homeRows,
                             statusLine = state.statusLine, // cover progress shows in the pill instead
-                            rememberedKey = state.focusByTab[HomeTab.Home.key]?.gameKey,
+                            rememberedKey = remembered?.gameKey,
                             actions = actions,
                             movingFavourite = movingFavourite,
                             onMoveFavourite = vm::moveFavourite,
@@ -283,12 +290,12 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                             refocus = accessPrompt, // quick-settings panels hand focus back to their icon instead
                         )
                         games.isEmpty() -> EmptyShelf(shownTab, refocus = accessPrompt)
-                        layout == HomeLayout.Carousel -> CarouselShelf(games, state.focusIndexFor(shownTab), actions, refocus = accessPrompt)
+                        layout == HomeLayout.Carousel -> CarouselShelf(games, focusIndex, actions, refocus = accessPrompt)
                         layout == HomeLayout.ListDetails -> ListDetailsShelf(
-                            games, state.focusIndexFor(shownTab), actions, refocus = accessPrompt,
+                            games, focusIndex, actions, refocus = accessPrompt,
                             vm = vm, playTime = playTime,
                         )
-                        else -> GridShelf(games, state.focusIndexFor(shownTab), actions, refocus = accessPrompt)
+                        else -> GridShelf(games, focusIndex, actions, refocus = accessPrompt)
                     }
                 }
             }
