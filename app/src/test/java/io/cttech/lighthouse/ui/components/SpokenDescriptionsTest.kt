@@ -14,6 +14,12 @@ class SpokenDescriptionsTest {
         assertEquals("Wi-Fi connected, signal 1 of 4", wifiDescription(enabled = true, connected = true, level = 0)) // as drawn
     }
 
+    @Test fun games() {
+        assertEquals(null, spokenState(isFavourite = false, offline = false))
+        assertEquals("SD card not inserted", spokenState(isFavourite = false, offline = true))
+        assertEquals("Favourite, SD card not inserted", spokenState(isFavourite = true, offline = true))
+    }
+
     @Test fun network() {
         assertEquals("Wi-Fi connected, signal 3 of 4", networkDescription(true, true, 3, ethernet = false, tailscale = false))
         assertEquals("Ethernet connected", networkDescription(true, true, 3, ethernet = true, tailscale = false))

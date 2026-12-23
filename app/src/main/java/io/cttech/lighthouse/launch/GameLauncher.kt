@@ -40,6 +40,8 @@ sealed interface LaunchResult {
      * make sure it's downloaded. Not an error; playing anyway launches the game.
      */
     data class CoreUnchecked(val profile: LaunchProfile, val corePath: String, val alternatives: List<String>) : LaunchResult
+    /** The game is on an SD card that isn't in the device (or can't be read). */
+    data class CardOut(val title: String) : LaunchResult
     data class Failed(val message: String) : LaunchResult
 }
 
@@ -120,6 +122,9 @@ class GameLauncher(
             return start(MoonlightSource.launchIntent(app))
         }
         val path = game.path ?: return LaunchResult.Failed("No file for ${game.title}")
+        // Said here, rather than leaving an emulator to fail on a file that isn't there.
+        if (game.offline || io.cttech.lighthouse.library.folderIsOffline(File(path).parent.orEmpty(), mountedRoots()) { true }) return LaunchResult.CardOut(game.title)
+        if (!File(path).exists()) return LaunchResult.Failed("${File(path).name} isn't there any more. It may have been moved or deleted.")
         val extension = File(path).extension
         val (profile, pkg) = activeProfile(game.platformId, game.key, extension)
             ?: return LaunchResult.EmulatorMissing(profiles(game.platformId, extension).map { MissingApp(it.displayName, it.website) })
@@ -169,6 +174,10 @@ class GameLauncher(
         Log.i(TAG, "launch ${game.title} via ${profile.id} ($pkg): $intent extras=${intent.extras?.keySet()}")
         return start(intent)
     }
+
+    private fun mountedRoots(): List<String> =
+        context.getSystemService(android.os.storage.StorageManager::class.java).storageVolumes
+            .filter { it.state == android.os.Environment.MEDIA_MOUNTED }.mapNotNull { it.directory?.absolutePath }
 
     /** Opens the emulator's app-info page so the user can allow storage ("Files and media"). */
     fun openAppInfo(pkg: String) {

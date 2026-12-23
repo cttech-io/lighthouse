@@ -28,6 +28,7 @@ private const val MAX_WATCHED_DIRS = 2000
 
 private class FileObserverWatcher(private val onChange: (String) -> Unit) : LibraryWatcher {
     private val observers = mutableListOf<FileObserver>()
+    private val romExtensions = io.cttech.lighthouse.library.PlatformCatalog.all.flatMapTo(HashSet()) { it.extensions }
     private var watchedDirs: Map<String, String> = emptyMap()   // dir path -> platformId
     private val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or
         FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.DELETE_SELF
@@ -66,6 +67,7 @@ private class FileObserverWatcher(private val onChange: (String) -> Unit) : Libr
     private fun walkDirs(dir: File, depth: Int, visit: (File) -> Unit) {
         if (depth > 5 || !dir.isDirectory || dir.name.startsWith(".")) return
         visit(dir)
-        dir.listFiles()?.filter { it.isDirectory }?.forEach { walkDirs(it, depth + 1, visit) }
+        // Games are told by their names: asking storage about each one takes seconds in a big folder.
+        dir.listFiles()?.filter { it.extension.lowercase() !in romExtensions && it.isDirectory }?.forEach { walkDirs(it, depth + 1, visit) }
     }
 }

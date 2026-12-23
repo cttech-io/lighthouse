@@ -75,15 +75,52 @@ class LibraryRepositoryTest {
         val away = File(root, "away").also { card.renameTo(it) }
         out += card.path
         repo.refreshAll()
-        until { repo.shelves() == listOf("Tetris.gba") } // can't be played, so not shown
+        until { repo.library.first().offline == setOf(before.key) }
+        assertEquals(setOf("Okami.iso", "Tetris.gba"), repo.shelves().toSet()) // still in its place, greyed out
         assertTrue(before in roms())
 
         away.renameTo(card)
         out.clear()
         repo.refreshAll()
-        until { repo.shelves().size == 2 }
+        until { repo.library.first().offline.isEmpty() }
         assertEquals(before, roms().single { it.platformId == "ps2" }) // same row, same date: not "recently added"
         assertEquals(listOf(before.key), dao.favourites().map { it.gameKey })
+    }
+
+    @Test fun aStartWithoutTheCardKnowsBeforeTheFirstScan() = runBlocking {
+        val card = file("card/ps2/Okami.iso").parentFile!!
+        repo().addFolder(card.path, "ps2")
+        until { roms().size == 1 }
+        out += card.path
+        val restarted = repo() // no scan yet
+        until { restarted.library.first().offline == roms().map { it.key }.toSet() }
+    }
+
+    @Test fun aCopyThatCanBePlayedStandsInForTheOneOnTheCard() = runBlocking {
+        val card = file("card/ps2/Okami.iso").parentFile!!
+        val internal = file("internal/ps2/Okami (USA).iso").parentFile!!
+        val repo = repo()
+        repo.addFolder(card.path, "ps2")
+        until { roms().size == 1 }
+        repo.addFolder(internal.path, "ps2")
+        until { dao.sources().size == 2 }
+        card.renameTo(File(root, "away"))
+        out += card.path
+        repo.refreshAll()
+        until { repo.shelves() == listOf("Okami (USA).iso") }
+        assertTrue(repo.library.first().offline.isEmpty())
+    }
+
+    @Test fun removingTheFolderOfALostCardRemovesItsGames() = runBlocking {
+        val card = file("card/ps2/Okami.iso").parentFile!!
+        val repo = repo()
+        repo.addFolder(card.path, "ps2")
+        until { roms().size == 1 }
+        out += card.path
+        repo.refreshAll()
+        until { repo.library.first().offline.size == 1 }
+        repo.removeFolder(dao.sources().single())
+        until { roms().isEmpty() }
     }
 
     @Test fun aDeletedFolderStillEmptiesItsShelf() = runBlocking {

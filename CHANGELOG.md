@@ -2,8 +2,12 @@
 
 ## Unreleased (0.5.0)
 
+**New**
+- **Games on an SD card that's out stay where they are, greyed out**, on HOME, every layout and in Search, rather than leaving the shelves. Playing one says the card isn't in. If the same game is also on internal storage, that copy is shown. For a card that's gone for good, remove its folder in Settings → Library.
+
 **Changed**
 - **Moving around takes less work.** Each D-pad press used to rebuild the whole library behind the screen. With 3,000 games, a press now needs about a quarter to 40% less processor time.
+- **Big libraries scan about three times faster.** Lighthouse looks at each file once instead of four times (3,000 games: 11 seconds down to 3 to 4 on a test emulator).
 - **The clock follows Android's 24-hour setting.** It always showed 24-hour time before.
 
 **Fixed**

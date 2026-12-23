@@ -2,6 +2,8 @@ package io.cttech.lighthouse.library
 
 import io.cttech.lighthouse.launch.RomCompanions
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 
 data class ScannedRom(
     val title: String,
@@ -27,19 +29,19 @@ object RomScanner {
     private val hackTag = Regex("""[(\[]([^)\]]*\b(?:hack|romhack|randomi[sz]ed|randomi[sz]er|nuzlocke|mod|modded)\b[^)\]]*)[)\]]""", RegexOption.IGNORE_CASE)
 
     fun scan(platform: PlatformDef, dirs: List<File>): List<ScannedRom> {
-        val files = mutableListOf<File>()
+        val files = mutableListOf<Found>()
         for (dir in dirs) walk(platform, dir, 0, files)
         // The discs a playlist lists and the tracks a sheet lists are part of that game, not games of their own.
-        val parts = files.filter { it.extension.lowercase() in SHEETS }
+        val parts = files.map { it.file }.filter { it.extension.lowercase() in SHEETS }
             .flatMapTo(HashSet()) { sheet -> runCatching { RomCompanions.of(sheet) }.getOrDefault(emptyList()).map { it.path } }
         val roms = linkedMapOf<Pair<String, String>, ScannedRom>() // title and hack -> the first copy wins, unless a later one is preferred
-        for (f in files) {
+        for ((f, size, modified) in files) {
             if (parts.isNotEmpty() && runCatching { f.canonicalPath }.getOrDefault(f.path) in parts) continue
             val title = TitleCleaner.clean(f.name)
             val sortKey = TitleCleaner.sortKey(title)
             val key = sortKey to hackTag.find(f.name)?.groupValues?.get(1)?.trim().orEmpty()
             val kept = roms[key]
-            if (kept == null || preference(f) > preference(File(kept.path))) roms[key] = ScannedRom(title, sortKey, f.absolutePath, f.length(), f.lastModified())
+            if (kept == null || preference(f) > preference(File(kept.path))) roms[key] = ScannedRom(title, sortKey, f.absolutePath, size, modified)
         }
         // A hack beside the game it's made from says which it is, so the two cards can be told apart.
         return roms.map { (key, rom) ->
@@ -57,13 +59,17 @@ object RomScanner {
 
     private val SHEETS = setOf("m3u", "cue")
 
-    private fun walk(platform: PlatformDef, dir: File, depth: Int, out: MutableList<File>) {
+    private data class Found(val file: File, val size: Long, val modified: Long)
+
+    private fun walk(platform: PlatformDef, dir: File, depth: Int, out: MutableList<Found>) {
         if (depth > MAX_DEPTH) return
         val entries = dir.listFiles() ?: return
         val names = entries.mapTo(HashSet()) { it.name.lowercase() }
         for (f in entries.sortedBy { it.name.lowercase() }) {
             if (f.name.startsWith(".")) continue
-            if (f.isDirectory) {
+            // One look at each file for all of it: on shared storage each costs milliseconds, and a library has thousands.
+            val about = runCatching { Files.readAttributes(f.toPath(), BasicFileAttributes::class.java) }.getOrNull() ?: continue
+            if (about.isDirectory) {
                 if (!isSkippedDir(f.name)) walk(platform, f, depth + 1, out)
                 continue
             }
@@ -73,7 +79,7 @@ object RomScanner {
             if (platform.skipUpdatesAndDlc && ext != NATIVE_BUILD && switchUpdate.containsMatchIn(f.name)) continue
             // A .bin with a matching .cue is a track of that disc, not a game of its own.
             if (ext == "bin" && "${f.nameWithoutExtension.lowercase()}.cue" in names) continue
-            out += f
+            out += Found(f, about.size(), about.lastModifiedTime().toMillis())
         }
     }
 

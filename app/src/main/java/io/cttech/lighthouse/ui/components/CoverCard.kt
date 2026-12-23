@@ -91,7 +91,7 @@ fun CoverCard(
         label = "coverScale",
     )
     val ring = animateFloatAsState(if (focused) 1f else 0f, label = "coverRing") // read in draw phase
-    val brush = remember(game.key, accent) { placeholderBrush(game, accent) }
+    val brush = remember(game.key, accent, game.offline) { placeholderBrush(game, accent) }
 
     Box(
         modifier
@@ -124,7 +124,7 @@ fun CoverCard(
             // mergeDescendants here: the clickable below already merges, and a second boundary splits the card in two.
             .semantics {
                 contentDescription = game.title
-                if (isFavourite) stateDescription = "Favourite"
+                spokenState(isFavourite, game.offline)?.let { stateDescription = it }
                 customActions = listOf(
                     CustomAccessibilityAction(if (isFavourite) "Remove from favourites" else "Add to favourites") { onToggleFavourite(); true },
                 )
@@ -163,6 +163,7 @@ fun CoverCard(
                     model = request,
                     contentDescription = null, // the card says the title
                     contentScale = ContentScale.Crop,
+                    colorFilter = if (game.offline) Greyscale else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -200,11 +201,29 @@ fun CoverCard(
             }
             }
         }
+        if (game.offline) androidx.compose.foundation.layout.BoxWithConstraints(
+            // Under the ring and the heart; the title behind stays readable.
+            Modifier.fillMaxSize().clearAndSetSemantics {}.background(Color.Black.copy(alpha = 0.45f), CoverShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (maxWidth >= 90.dp) Text(
+                "SD card out",
+                color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 4.dp),
+            )
+        }
         if (isFavourite) {
             Text("♥", color = Color(0xFFFF6A8A), fontSize = 14.sp, modifier = Modifier.align(Alignment.TopEnd).clearAndSetSemantics {}.padding(8.dp))
         }
     }
 }
+
+/** For a game whose card is out. */
+internal val Greyscale = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+
+/** What TalkBack adds after a game's title. */
+internal fun spokenState(isFavourite: Boolean, offline: Boolean): String? =
+    listOfNotNull("Favourite".takeIf { isFavourite }, "SD card not inserted".takeIf { offline }).joinToString(", ").ifEmpty { null }
 
 private fun monogram(title: String): String =
     title.split(' ', ':', '-').filter { it.isNotBlank() && it.first().isLetterOrDigit() }
@@ -213,8 +232,8 @@ private fun monogram(title: String): String =
 /** Deterministic per-title gradient, nudged toward the platform accent. */
 private fun placeholderBrush(game: Game, accent: Color): Brush {
     val h = (game.title.hashCode() and 0x7fffffff) % 360
-    val base = Color.hsv(h.toFloat(), 0.55f, 0.55f)
-    val top = lerp(base, accent, 0.35f)
+    val base = Color.hsv(h.toFloat(), if (game.offline) 0f else 0.55f, 0.55f)
+    val top = if (game.offline) base else lerp(base, accent, 0.35f)
     val bottom = lerp(base, Color.Black, 0.65f)
     return Brush.verticalGradient(listOf(top, bottom))
 }
