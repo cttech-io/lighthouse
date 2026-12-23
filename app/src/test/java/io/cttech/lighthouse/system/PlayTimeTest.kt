@@ -54,4 +54,17 @@ class PlayTimeTest {
         assertEquals("3 h 20 min", PlayTime.format((3 * 60 + 20) * 60_000L))
         assertEquals("12 h", PlayTime.format(12 * 3_600_000L))
     }
+
+    @Test fun aGameReturnedToFromRecentsKeepsCounting() {
+        // Played, Home (Lighthouse), back to the game from recents, Home again.
+        val events = listOf(resumed(100), paused(300), resumed(300, pkg = "io.cttech.lighthouse"), paused(500, pkg = "io.cttech.lighthouse"), resumed(500), paused(900))
+        assertEquals(600L, PlayTime.foregroundMs(events, game, 0, 1000))
+    }
+
+    @Test fun aSessionIsOverAfterADay() {
+        val start = 1_000_000L
+        assertEquals(false, PlayTime.isOver(start, start + 23 * 3_600_000L))
+        assertEquals(true, PlayTime.isOver(start, start + 25 * 3_600_000L))
+        assertEquals(true, PlayTime.isOver(start, start - 1)) // the clock was set back
+    }
 }

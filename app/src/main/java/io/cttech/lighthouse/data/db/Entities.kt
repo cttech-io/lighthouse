@@ -57,8 +57,9 @@ data class PlayEntity(
 )
 
 /**
- * One play session: from a launch until Lighthouse is back in front. [packageName] is the app that was started;
- * [playedMs] is how long it was really in front (Android's usage events), null while open or without Usage access.
+ * One play session: from a launch until that app starts something else, or a day later. [packageName] is the app that
+ * was started; [playedMs] is how long it was really in front so far (Android's usage events), measured each time
+ * Lighthouse is back; null before that or without Usage access. [endedAt] is null while the session is open.
  */
 @Entity(tableName = "sessions", indices = [Index(value = ["gameKey"])])
 data class SessionEntity(

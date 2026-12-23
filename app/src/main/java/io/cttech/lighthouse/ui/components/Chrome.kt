@@ -60,11 +60,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.cttech.lighthouse.model.HomeTab
 import io.cttech.lighthouse.system.ButtonGlyphs
 import io.cttech.lighthouse.system.GlyphStyle
 import io.cttech.lighthouse.system.LocalAppSettings
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -279,16 +279,31 @@ fun ButtonGlyph(button: String, round: Boolean = false, decorative: Boolean = fa
     }
 }
 
+/** The time as Android's 24-hour setting has it: "21:05" or "9:05". */
+private fun clockText(context: Context): String =
+    LocalTime.now().format(DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"))
+
 @Composable
 private fun Clock(size: androidx.compose.ui.unit.TextUnit) {
-    val fmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
-    var now by remember { mutableStateOf(LocalTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = LocalTime.now()
-            delay((60 - now.second) * 1000L)
+    val context = LocalContext.current
+    var text by remember { mutableStateOf(clockText(context)) }
+    // Android's own minute tick, which also comes when the device wakes: a timer of our own stops during sleep, and
+    // showed the old time for up to a minute afterwards.
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) { text = clockText(context) }
         }
+        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED) // system broadcasts
+        onDispose { context.unregisterReceiver(receiver) }
     }
-    Text(now.format(fmt), color = Lh.colors.text, fontSize = size, fontWeight = FontWeight.Medium)
+    LifecycleResumeEffect(context) {
+        text = clockText(context)
+        onPauseOrDispose { }
+    }
+    Text(text, color = Lh.colors.text, fontSize = size, fontWeight = FontWeight.Medium)
 }
 

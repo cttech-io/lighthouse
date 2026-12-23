@@ -62,8 +62,9 @@ interface LibraryDao {
     @Query("SELECT * FROM sessions WHERE endedAt IS NULL")
     suspend fun openSessions(): List<SessionEntity>
 
-    @Query("UPDATE sessions SET endedAt = :endedAt, playedMs = :playedMs WHERE id = :id")
-    suspend fun finishSession(id: Long, endedAt: Long, playedMs: Long?)
+    /** The time so far ([endedAt] null: still open). Without a measurement (Usage access was taken away) the last one stays. */
+    @Query("UPDATE sessions SET endedAt = :endedAt, playedMs = COALESCE(:playedMs, playedMs) WHERE id = :id")
+    suspend fun updateSession(id: Long, endedAt: Long?, playedMs: Long?)
 
     @Query("SELECT gameKey, SUM(playedMs) AS playedMs FROM sessions WHERE playedMs IS NOT NULL GROUP BY gameKey")
     fun observePlayTime(): Flow<List<PlayTimeTotal>>
