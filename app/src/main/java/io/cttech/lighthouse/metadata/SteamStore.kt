@@ -1,6 +1,7 @@
 package io.cttech.lighthouse.metadata
 
-import io.cttech.lighthouse.covers.httpGet
+import io.cttech.lighthouse.covers.LookupFailed
+import io.cttech.lighthouse.covers.httpGetOrFail
 import io.cttech.lighthouse.library.TitleCleaner
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -11,9 +12,10 @@ import java.util.Locale
 /**
  * Game info for things the libretro database doesn't cover: Android games (ports and recomps of PC games),
  * games streamed with Moonlight, and DroidDeck / GameNative games. Uses the Steam store's public search and app
- * details (no key, no account). [get] is the HTTP call (swapped in tests).
+ * details (no key, no account). [get] is the HTTP call (swapped in tests): null for "no such page", [LookupFailed] when
+ * there was no answer.
  */
-class SteamStore(private val get: (url: String) -> ByteArray? = { httpGet(it) }) {
+class SteamStore(private val get: (url: String) -> ByteArray? = { httpGetOrFail(it) }) {
     data class Hit(val appId: Int, val name: String)
 
     /** Steam's best match for a title, if its name really is that game (not its soundtrack, DLC or a namesake). */
@@ -25,8 +27,9 @@ class SteamStore(private val get: (url: String) -> ByteArray? = { httpGet(it) })
 
     fun search(term: String): List<Hit> {
         val body = get("$BASE/api/storesearch/?term=${URLEncoder.encode(term, "UTF-8")}&cc=us&l=english") ?: return emptyList()
+        val json = answer(body)
         return runCatching {
-            val items = JSONObject(String(body)).optJSONArray("items") ?: return emptyList()
+            val items = json.optJSONArray("items") ?: return emptyList()
             List(items.length()) { items.optJSONObject(it) }.filterNotNull()
                 .filter { it.optString("type") == "app" }
                 .mapNotNull { o -> o.optInt("id", -1).takeIf { it > 0 }?.let { Hit(it, o.optString("name")) } }
@@ -36,8 +39,13 @@ class SteamStore(private val get: (url: String) -> ByteArray? = { httpGet(it) })
     /** The store page's facts for [appId]; null when Steam has no such (public) app. */
     fun details(appId: Int): GameInfo? {
         val body = get("$BASE/api/appdetails?appids=$appId&cc=us&l=english") ?: return null
+        answer(body)
         return runCatching { parseDetails(String(body), appId) }.getOrNull()
     }
+
+    /** Not JSON at all (a sign-in page on hotel Wi-Fi, "null" when Steam has had enough): that's no answer. */
+    private fun answer(body: ByteArray): JSONObject =
+        runCatching { JSONObject(String(body)) }.getOrElse { throw LookupFailed("Steam sent something that isn't an answer") }
 
     companion object {
         private const val BASE = "https://store.steampowered.com"

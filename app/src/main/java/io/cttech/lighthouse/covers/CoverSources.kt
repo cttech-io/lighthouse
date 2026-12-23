@@ -27,6 +27,31 @@ internal fun httpGet(url: String, headers: Map<String, String> = emptyMap()): By
     }
 }.onFailure { Log.w(TAG, "GET failed: ${url.substringBefore('?')}: ${it.message}") }.getOrNull()
 
+/** A lookup got no answer (no connection, a timeout, a rate limit, a server error): try again later. Not "not found". */
+class LookupFailed(message: String) : java.io.IOException(message)
+
+/** Like [httpGet], but only a real "no such page" is null; anything else that isn't an answer throws [LookupFailed]. */
+internal fun httpGetOrFail(url: String): ByteArray? {
+    val short = url.substringBefore('?')
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.connectTimeout = 8_000
+    c.readTimeout = 15_000
+    c.setRequestProperty("User-Agent", UA)
+    try {
+        return when (val code = c.responseCode) {
+            200 -> c.inputStream.use { it.readBounded() }
+            404, 410 -> null
+            else -> throw LookupFailed("$short: HTTP $code")
+        }
+    } catch (e: LookupFailed) {
+        throw e
+    } catch (e: java.io.IOException) {
+        throw LookupFailed("$short: ${e.message}")
+    } finally {
+        c.disconnect()
+    }
+}
+
 /**
  * SteamGridDB 600×900 grids. Needs the user's own API key. [get] is the HTTP call (swapped in tests).
  * Every response goes through [data]: anything that isn't the expected JSON (a captive portal, a proxy page,

@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.backup
 
+import io.cttech.lighthouse.library.TitleCleaner
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -157,19 +158,40 @@ class KeyMatcher(current: Collection<String>) {
     private val exact = current.toHashSet()
     private val byFile: Map<String, List<String>> = current.filter { isPath(it) }.groupBy { fileKey(it) }
 
+    private val playlists: Map<String, List<String>> =
+        current.filter { isPath(it) && it.endsWith(".m3u", ignoreCase = true) }.groupBy { titleKey(it) }
+
     fun map(old: String): String {
         if (old in exact || !isPath(old)) return old
-        val candidates = byFile[fileKey(old)].orEmpty()
+        // A multi-disc game is listed by its playlist since 0.4.1; before, by its first disc.
+        val candidates = byFile[fileKey(old)] ?: playlists[titleKey(old)].orEmpty()
         return candidates.maxByOrNull { sharedTail(locator(it), locator(old)) } ?: old
+    }
+
+    /**
+     * Where the game [old] is now, or null if it isn't here. For every scan, not just a restore the user asked for, so
+     * it's stricter than [map]: a file name many games share ("EBOOT.PBP", "Disc 1.cue") only counts in a folder of the
+     * same name.
+     */
+    fun moved(old: String): String? {
+        if (old in exact || !isPath(old)) return null
+        val new = map(old).takeIf { it != old } ?: return null
+        val generic = GENERIC_NAME.matches(locator(old).substringAfterLast('/').substringBeforeLast('.'))
+        return new.takeIf { !generic || sharedTail(locator(it), locator(old)) >= 2 }
     }
 
     /** Keys from [keys] that don't match a game here. */
     fun unmatched(keys: Collection<String>): List<String> = keys.filter { map(it) !in exact }
 
     private companion object {
+        val GENERIC_NAME = Regex("""[\[( ]*(disc|disk|cd|track|game|rom|eboot|boot|default|main|image)[ _-]*[\da-d]*[\]) ]*""", RegexOption.IGNORE_CASE)
+
         fun locator(key: String) = key.substringAfter('|')
         fun isPath(key: String) = locator(key).startsWith("/")
         fun fileKey(key: String) = key.substringBefore('|') + "|" + locator(key).substringAfterLast('/').lowercase()
+
+        fun titleKey(key: String) =
+            key.substringBefore('|') + "|" + TitleCleaner.sortKey(TitleCleaner.clean(locator(key).substringAfterLast('/')))
 
         /** How many path segments, from the end, two paths share ("Games/PS2/x.iso" beats "x.iso"). */
         fun sharedTail(a: String, b: String): Int {

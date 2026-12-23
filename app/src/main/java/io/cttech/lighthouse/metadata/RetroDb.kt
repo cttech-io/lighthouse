@@ -22,8 +22,10 @@ object RetroDb {
         if (!header.copyOfRange(0, 7).contentEquals(MAGIC)) throw IOException("not a RetroArch database")
         val reader = Reader(data)
         while (true) {
+            // The file may end between two games, but not inside one: that's a download cut short.
+            val type = data.read().takeIf { it >= 0 } ?: return
             @Suppress("UNCHECKED_CAST")
-            val record = try { reader.value() } catch (_: EOFException) { return } as? Map<String, Any> ?: return
+            val record = try { reader.value(type) } catch (e: EOFException) { throw IOException("cut short", e) } as? Map<String, Any> ?: return
             onRecord(record)
         }
     }
@@ -31,8 +33,7 @@ object RetroDb {
     private object Skipped
 
     private class Reader(private val ins: DataInputStream) {
-        fun value(): Any? {
-            val b = ins.readUnsignedByte()
+        fun value(b: Int = ins.readUnsignedByte()): Any? {
             return when {
                 b <= 0x7f -> b.toLong()
                 b in 0x80..0x8f -> map(b and 0x0f)

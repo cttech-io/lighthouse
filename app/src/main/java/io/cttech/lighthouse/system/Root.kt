@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 /**
@@ -68,11 +69,13 @@ object Root {
         probe(suPath, command, timeoutSec)?.takeIf { it.first }?.second
 
     /** Runs su; (exited 0, output), or null if it couldn't start or timed out. */
-    private fun probe(suPath: String, command: String, timeoutSec: Long = 8): Pair<Boolean, String>? = runCatching {
+    internal fun probe(suPath: String, command: String, timeoutSec: Long = 8): Pair<Boolean, String>? = runCatching {
         val p = ProcessBuilder(suPath, "-c", command).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroy(); return null }
-        (p.exitValue() == 0) to out
+        // Read beside the wait: reading first would wait for as long as su hangs, whatever the timeout.
+        val out = FutureTask { p.inputStream.bufferedReader().readText() }
+        Thread(out, "su-output").apply { isDaemon = true }.start()
+        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
+        (p.exitValue() == 0) to out.get(2, TimeUnit.SECONDS)
     }.getOrNull()
 }
 

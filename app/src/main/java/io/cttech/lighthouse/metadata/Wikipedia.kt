@@ -1,6 +1,7 @@
 package io.cttech.lighthouse.metadata
 
-import io.cttech.lighthouse.covers.httpGet
+import io.cttech.lighthouse.covers.LookupFailed
+import io.cttech.lighthouse.covers.httpGetOrFail
 import io.cttech.lighthouse.library.TitleCleaner
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -12,9 +13,9 @@ import java.net.URLEncoder
  * the game's platform, developer, publisher, series and single/multiplayer. No key or account.
  * Only an article Wikidata says is a video game, whose title is the game's name, is used.
  */
-class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) {
+class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGetOrFail(it) }) {
 
-    /** Null when nothing matched; throws nothing (any failure is "not found", see [reachable] in the store). */
+    /** Null when nothing matched; [LookupFailed] when Wikipedia didn't answer, so it's worth asking again. */
     fun find(title: String, platformId: String): GameInfo? = runCatching {
         val exactTitle = title.trim()
         // "Gran Turismo (2009 video game)": the article's own title, as typed in Search by name. Used as it is (if
@@ -46,7 +47,7 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
             if (fallback == null) fallback = a
         }
         build(chosen ?: fallback ?: return null, platformQid)
-    }.getOrNull()
+    }.getOrElse { if (it is LookupFailed) throw it else null }
 
     private fun build(found: Article, platformQid: String?): GameInfo? = runCatching {
         val (page, qid, summary, claims) = found
@@ -71,7 +72,7 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
             description = summary.optString("extract").trim().ifEmpty { null },
             source = GameInfo.SOURCE_WIKIPEDIA,
         ).takeIf { it.hasDetails }
-    }.getOrNull()
+    }.getOrElse { if (it is LookupFailed) throw it else null }
 
     private data class Article(val page: String, val qid: String, val summary: JSONObject, val claims: JSONObject)
 
@@ -101,7 +102,9 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGet(it) }) 
         }.toMap()
     }
 
-    private fun json(url: String): JSONObject? = get(url)?.let { runCatching { JSONObject(String(it)) }.getOrNull() }
+    private fun json(url: String): JSONObject? = get(url)?.let { body ->
+        runCatching { JSONObject(String(body)) }.getOrElse { throw LookupFailed("Wikipedia sent something that isn't an answer") }
+    }
 
     companion object {
         private const val API = "https://en.wikipedia.org/w/api.php"

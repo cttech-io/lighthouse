@@ -63,7 +63,7 @@ fun AccessPrompt(onGrant: () -> Unit, onDismiss: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(
                 "Lighthouse needs \"All files access\" to find ROM folders (like Games/PS2 on your SD card) " +
-                    "and to spot new games as soon as you copy them over. It only reads your game folders.",
+                    "and to spot new games as soon as you copy them over. It never changes your games.",
                 color = Lh.colors.text.copy(alpha = 0.85f),
                 fontSize = 16.sp,
                 lineHeight = 22.sp,

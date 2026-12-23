@@ -105,12 +105,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val launchIssue: StateFlow<LaunchResult?> = _launchIssue
 
     fun launch(game: Game) {
-        viewModelScope.launch {
-            when (val r = launcher.launch(game) { id -> !settings.coreHintShown(id) }) {
-                is LaunchResult.Started -> { repo.recordLaunch(game.key); r.pkg?.let { repo.startSession(game.key, it) } }
-                is LaunchResult.CoreUnchecked -> { settings.markCoreHintShown(r.profile.id); _launchIssue.value = r; pendingRetry = game }
-                else -> { _launchIssue.value = r; pendingRetry = game }
-            }
+        if (launching) return // A pressed again while root or the emulator is still being checked
+        launching = true
+        viewModelScope.launch { try { start(game) } finally { launching = false } }
+    }
+
+    private var launching = false
+
+    private suspend fun start(game: Game) {
+        when (val r = launcher.launch(game) { id -> !settings.coreHintShown(id) }) {
+            is LaunchResult.Started -> { repo.recordLaunch(game.key); r.pkg?.let { repo.startSession(game.key, it) } }
+            is LaunchResult.CoreUnchecked -> { settings.markCoreHintShown(r.profile.id); _launchIssue.value = r; pendingRetry = game }
+            else -> { _launchIssue.value = r; pendingRetry = game }
         }
     }
 
@@ -512,7 +518,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     beforeRestart()
                     // Straight away: until the restart, the screens still show the old setup. What the restore did is
                     // said once Lighthouse is back.
-                    settings.setStartMessage("Backup restored.$missing")
+                    val failed = if (r.failed.isEmpty()) "" else " Couldn't restore: ${r.failed.joinToString(", ")}."
+                    settings.setStartMessage("Backup restored.$failed$missing")
                     io.cttech.lighthouse.RestartActivity.restart(getApplication())
                 }
                 .onFailure { e -> _backup.update { it.copy(busy = null, message = "Couldn't restore it: ${e.message ?: e.javaClass.simpleName}. Nothing was changed.") } }

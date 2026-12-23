@@ -8,6 +8,7 @@ import android.content.pm.ResolveInfo
 import android.os.Build
 import android.os.storage.StorageManager
 import android.util.Log
+import io.cttech.lighthouse.backup.KeyMatcher
 import io.cttech.lighthouse.data.db.CollectionEntity
 import io.cttech.lighthouse.data.db.CollectionItemEntity
 import io.cttech.lighthouse.data.db.FavouriteEntity
@@ -17,9 +18,11 @@ import io.cttech.lighthouse.data.db.LibraryDao
 import io.cttech.lighthouse.data.db.PlayEntity
 import io.cttech.lighthouse.data.db.SessionEntity
 import io.cttech.lighthouse.data.db.SourceEntity
+import io.cttech.lighthouse.data.db.gameKey
 import io.cttech.lighthouse.model.GameCollection
 import io.cttech.lighthouse.storage.StorageAccess
 import io.cttech.lighthouse.system.PlayTime
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,14 +47,36 @@ class LibraryRepository(
     private val app: Application,
     private val dao: LibraryDao,
     private val storage: StorageAccess,
+    /** Quick, offline work after every scan (the user's own cover images). */
     private val afterScan: suspend (roots: List<File>) -> Unit = {},
+    /** Work after a scan that may take minutes (downloading covers and game info). */
+    private val afterScanOnline: suspend () -> Unit = {},
+    /** What's stored per game outside the database; moved along when a game's file moves. */
+    private val otherGameData: OtherGameData? = null,
+    /** Library work failed unexpectedly (the storage is full, say). Lighthouse carries on. */
+    private val onError: (Throwable) -> Unit = {},
+    /** Whether a ROM folder can't be read right now although it hasn't been deleted: its SD card is out. */
+    private val isOffline: ((path: String) -> Boolean)? = null,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Lighthouse is the Home app: a full disk or a database error here must never take it down.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+            Log.e(TAG, "library work failed", e)
+            onError(e)
+        },
+    )
     private val lock = Mutex()
     private val pendingRescans = ConcurrentHashMap<String, Job>()
     private val watcher = storage.createWatcher { platformId -> scheduleRescan(platformId) }
 
-    val games: Flow<List<GameEntity>> = dao.observeGames().onEach { list -> lastGames = list.associateBy { it.key } }
+    /**
+     * ROM folders on a card that's out. Their games stay in the database, so dates, covers and favourites are as they
+     * were when the card is back, but they're off the shelves: they couldn't be played.
+     */
+    private val offlineFolders = MutableStateFlow<List<String>>(emptyList())
+
+    val games: Flow<List<GameEntity>> = combine(dao.observeGames(), offlineFolders) { list, offline -> list.filterNot { it.isIn(offline) } }
+        .onEach { list -> lastGames = list.associateBy { it.key } }
     /** gameKey -> cover file path. */
     val coverPaths: Flow<Map<String, String>> =
         dao.observeCovers().map { list -> list.filter { it.path.isNotEmpty() }.associate { it.gameKey to it.path } } // "none" = removed
@@ -130,8 +156,33 @@ class LibraryRepository(
                     scanAllRomsLocked()
                 }
                 _scanInfo.value = ScanInfo(volumes = volumeSpace(), lastScanAt = System.currentTimeMillis())
-                runCatching { afterScan(storageRoots()) }.onFailure { Log.w(TAG, "afterScan failed", it) }
                 Log.i(TAG, "refreshAll in ${System.currentTimeMillis() - started} ms")
+            }
+            runAfterScan()
+        }
+    }
+
+    private val afterScanWork = Conflated { afterScan(storageRoots()) }
+    private val onlineWork = Conflated { afterScanOnline() }
+
+    /** Outside [lock], so a new game or folder never waits for downloads. */
+    private fun runAfterScan() {
+        scope.launch {
+            afterScanWork.run()
+            onlineWork.run()
+        }
+    }
+
+    /** Runs [work] one at a time; a call while another is already waiting is dropped (the waiting one sees the same state). */
+    private class Conflated(private val work: suspend () -> Unit) {
+        private val running = Mutex()
+        private val waiting = AtomicBoolean(false)
+
+        suspend fun run() {
+            if (!waiting.compareAndSet(false, true)) return
+            running.withLock {
+                waiting.set(false)
+                runCatching { work() }.onFailure { Log.w(TAG, "work after a scan failed", it) }
             }
         }
     }
@@ -310,9 +361,11 @@ class LibraryRepository(
         dao.allGames().filter { it.kind == GameKind.ROM && PlatformCatalog.byId(it.platformId) == null }.map { it.id }
             .takeIf { it.isNotEmpty() }?.let { dao.deleteGames(it) }
         // Every ROM platform, even without folders: a platform whose last folder was removed must empty out.
+        val moved = HashMap<String, String>()
         for (def in PlatformCatalog.all) {
-            if (def.id != PlatformCatalog.ANDROID) scanPlatformLocked(def.id, byPlatform[def.id].orEmpty(), datedByFile = firstScan)
+            if (def.id != PlatformCatalog.ANDROID) moved += scanPlatformLocked(def.id, byPlatform[def.id].orEmpty(), datedByFile = firstScan)
         }
+        moveDataLocked(moved)
         watcher.watch(byPlatform.mapValues { (_, s) -> s.map { File(it.path) } })
     }
 
@@ -322,10 +375,23 @@ class LibraryRepository(
      * A game found for the first time is added now, not when its file was last changed: copying keeps a file's old date,
      * so a game copied over today could count as months old and never be in Recently added. [datedByFile]: the first
      * scan of a new library, whose games are dated by their files instead.
+     *
+     * Games in a folder that's offline are kept as they are. Returns old -> new keys of games now listed by another file
+     * (moved to another folder, or a playlist in place of its first disc): the same game, so it isn't new either.
      */
-    private suspend fun scanPlatformLocked(platformId: String, sources: List<SourceEntity>, datedByFile: Boolean = false) {
-        val def = PlatformCatalog.byId(platformId) ?: return
-        val roms = RomScanner.scan(def, sources.map { File(it.path) }.filter { it.isDirectory })
+    private suspend fun scanPlatformLocked(platformId: String, sources: List<SourceEntity>, datedByFile: Boolean = false): Map<String, String> {
+        val def = PlatformCatalog.byId(platformId) ?: return emptyMap()
+        val paths = sources.map { it.path }
+        val roms = RomScanner.scan(def, paths.map(::File).filter { it.isDirectory })
+        // Checked after the scan: a card pulled out during it would otherwise read as its games being deleted.
+        val offline = paths.filter { isOffline?.invoke(it) ?: folderOffline(it) }
+        offlineFolders.update { before -> (before.filterNot { it in paths } + offline).distinct() }
+        val existing = dao.games(platformId, GameKind.ROM)
+        val known = existing.mapTo(HashSet()) { it.locator }
+        val found = roms.mapTo(HashSet()) { it.path }
+        val kept = existing.filter { it.locator !in found && it.isIn(offline) }
+        val gone = existing.filter { it.locator !in found && !it.isIn(offline) && it.sortTitle.isNotBlank() }.associateBy { it.sortTitle }
+        val replaces = roms.filter { it.path !in known }.mapNotNull { rom -> gone[rom.sortKey]?.let { rom.path to it } }.toMap()
         val now = System.currentTimeMillis()
         dao.replaceGames(
             platformId, GameKind.ROM,
@@ -333,10 +399,37 @@ class LibraryRepository(
                 GameEntity(
                     platformId = platformId, kind = GameKind.ROM, locator = it.path, title = it.title,
                     sortTitle = it.sortKey, sizeBytes = it.sizeBytes, modifiedAt = it.modifiedAt,
-                    addedAt = if (datedByFile) it.modifiedAt.coerceAtMost(now) else now,
+                    addedAt = replaces[it.path]?.addedAt ?: if (datedByFile) it.modifiedAt.coerceAtMost(now) else now,
                 )
-            },
+            } + kept,
         )
+        return replaces.entries.associate { (path, old) -> old.key to gameKey(platformId, path) }
+    }
+
+    /**
+     * Favourites, play time, covers and so on follow their game to its new file: the games in [replaced], and any whose
+     * file isn't here but is under the same name in another folder (moved, on a new card, or added after a restore).
+     */
+    private suspend fun moveDataLocked(replaced: Map<String, String>) {
+        val offline = offlineFolders.value
+        val here = dao.allGames().filterNot { it.isIn(offline) }.mapTo(HashSet()) { it.key }
+        val matcher = KeyMatcher(here)
+        val moves = HashMap(replaced)
+        for (key in dao.userDataKeys() + otherGameData?.keys().orEmpty()) {
+            if (key !in here && key !in moves) matcher.moved(key)?.let { moves[key] = it }
+        }
+        if (moves.isEmpty()) return
+        // The database last: if this stops halfway, the next scan finds the same moves again.
+        otherGameData?.move(moves)
+        dao.moveKeys(moves)
+        Log.i(TAG, "moved the data of ${moves.size} games to their new files")
+    }
+
+    private fun GameEntity.isIn(folders: List<String>) = kind == GameKind.ROM && folders.any { locator.startsWith("$it/") }
+
+    /** A deleted folder on storage that's there isn't offline: its games are gone. */
+    private fun folderOffline(path: String): Boolean = folderIsOffline(path, storageRoots().map { it.absolutePath }) { p ->
+        File(p).let { !it.exists() || it.list() != null }
     }
 
     /** File events arrive in bursts (a copy fires many); wait for quiet, then rescan that platform only. */
@@ -346,12 +439,12 @@ class LibraryRepository(
             delay(1_500)
             lock.withLock {
                 val sources = activeSources()
-                scanPlatformLocked(platformId, sources.filter { it.platformId == platformId })
+                moveDataLocked(scanPlatformLocked(platformId, sources.filter { it.platformId == platformId }))
                 watcher.watch(sources.groupBy { it.platformId }.mapValues { (_, s) -> s.map { File(it.path) } })
-                // A game added while HOME is open gets its own cover image, or the cover offer, straight away.
-                runCatching { afterScan(storageRoots()) }.onFailure { Log.w(TAG, "afterScan failed", it) }
                 Log.i(TAG, "rescanned $platformId after file change")
             }
+            // A game added while HOME is open gets its own cover image, or the cover offer, straight away.
+            runAfterScan()
         }
     }
 
@@ -384,6 +477,24 @@ class LibraryRepository(
         const val MOONLIGHT_REREAD_MS = 5 * 60_000L
     }
 }
+
+/** Per-game data kept outside the database: per-game emulators, typed names, downloaded game info. */
+interface OtherGameData {
+    suspend fun keys(): Set<String>
+    /** [moves]: old key -> new key. */
+    suspend fun move(moves: Map<String, String>)
+}
+
+/**
+ * Whether the folder [path] is out of reach rather than gone: on a volume that isn't in [mounted], or there but not
+ * readable ([readable] is false; a failing card).
+ */
+internal fun folderIsOffline(path: String, mounted: List<String>, readable: (String) -> Boolean): Boolean {
+    val volume = VOLUME.find(path)?.value
+    return (volume != null && mounted.none { it.trimEnd('/') == volume }) || !readable(path)
+}
+
+private val VOLUME = Regex("^/storage/(emulated/\\d+|[^/]+)")
 
 data class VolumeSpace(val label: String, val freeBytes: Long)
 data class ScanInfo(val volumes: List<VolumeSpace> = emptyList(), val lastScanAt: Long = 0)

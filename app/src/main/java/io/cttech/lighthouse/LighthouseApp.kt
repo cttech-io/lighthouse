@@ -12,6 +12,7 @@ import io.cttech.lighthouse.covers.CoverService
 import io.cttech.lighthouse.covers.CoverStore
 import io.cttech.lighthouse.data.db.LighthouseDatabase
 import io.cttech.lighthouse.library.LibraryRepository
+import io.cttech.lighthouse.library.OtherGameData
 import io.cttech.lighthouse.storage.FlavorStorage
 import io.cttech.lighthouse.system.AppSettings
 
@@ -31,9 +32,24 @@ class LighthouseApp : Application() {
             covers.applyManual(roots)
             covers.applyMoonlight()
             covers.applyShortcuts()
+        }, afterScanOnline = {
             if (settings.setupDone) covers.checkNewGames() // setup has its own covers step
             if (settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic) fetchAllGameInfo()
-        })
+        }, otherGameData = object : OtherGameData {
+            override suspend fun keys() = settings.gameEmulators.keys + settings.gameOverrides.keys + gameInfo.gameKeys()
+            override suspend fun move(moves: Map<String, String>) { settings.moveGames(moves); gameInfo.moveKeys(moves) }
+        }, onError = ::sayLibraryFailed)
+    }
+
+    private val saidLibraryFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Said once per run: a full disk would otherwise repeat it on every scan. */
+    private fun sayLibraryFailed(e: Throwable) {
+        if (!saidLibraryFailed.compareAndSet(false, true)) return
+        val why = if (e is android.database.sqlite.SQLiteFullException) "the storage is full" else e.message ?: e.javaClass.simpleName
+        android.os.Handler(mainLooper).post {
+            android.widget.Toast.makeText(this, "Lighthouse couldn't update the library: $why", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     /** Backup and restore (Settings → System). */
@@ -68,6 +84,20 @@ class LighthouseApp : Application() {
             },
             filter,
             ContextCompat.RECEIVER_EXPORTED, // system package broadcasts
+        )
+        // A card put in or taken out (or only mounted after Lighthouse started, as at boot).
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = repository.refreshAll()
+            },
+            IntentFilter().apply {
+                addAction(Intent.ACTION_MEDIA_MOUNTED)
+                addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+                addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+                addDataScheme("file")
+            },
+            ContextCompat.RECEIVER_EXPORTED, // system storage broadcasts
         )
     }
 }

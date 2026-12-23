@@ -26,7 +26,11 @@ interface LibraryDao {
     suspend fun updateGames(games: List<GameEntity>)
 
     @Query("DELETE FROM games WHERE id IN (:ids)")
-    suspend fun deleteGames(ids: List<Long>)
+    suspend fun deleteGameRows(ids: List<Long>)
+
+    /** In parts: Android 11's SQLite takes at most 999 values in one statement, and throws above that. */
+    @Transaction
+    suspend fun deleteGames(ids: List<Long>) = ids.chunked(500).forEach { deleteGameRows(it) }
 
     /** Makes the stored games for one platform+kind match [scanned], keeping ids and addedAt for survivors. */
     @Transaction
@@ -161,6 +165,42 @@ interface LibraryDao {
     /** Favourites sort by addedAt, so a chosen order is stored as 0, 1, 2…; ones added later (a timestamp) go after. */
     @Transaction
     suspend fun setFavouriteOrder(keys: List<String>) = keys.forEachIndexed { i, key -> setFavouritePosition(key, i.toLong()) }
+
+    // --- Games whose file moved -------------------------------------------------------------------
+
+    /** Every game key the user's data (favourites, play time, covers…) hangs on, whether or not the game is here. */
+    @Query(
+        "SELECT gameKey FROM favourites UNION SELECT gameKey FROM plays UNION SELECT gameKey FROM sessions " +
+            "UNION SELECT gameKey FROM covers UNION SELECT gameKey FROM hidden UNION SELECT gameKey FROM collection_items",
+    )
+    suspend fun userDataKeys(): List<String>
+
+    @Query("UPDATE OR IGNORE favourites SET gameKey = :new WHERE gameKey = :old") suspend fun moveFavouriteKey(old: String, new: String)
+    @Query("UPDATE OR IGNORE hidden SET gameKey = :new WHERE gameKey = :old") suspend fun moveHiddenKey(old: String, new: String)
+    @Query("UPDATE OR IGNORE covers SET gameKey = :new WHERE gameKey = :old") suspend fun moveCoverKey(old: String, new: String)
+    @Query("UPDATE OR IGNORE collection_items SET gameKey = :new WHERE gameKey = :old") suspend fun moveCollectionKey(old: String, new: String)
+    @Query("UPDATE sessions SET gameKey = :new WHERE gameKey = :old") suspend fun moveSessionKey(old: String, new: String)
+    @Query("DELETE FROM collection_items WHERE gameKey = :key") suspend fun removeFromCollections(key: String)
+    @Query("DELETE FROM plays WHERE gameKey = :key") suspend fun deletePlay(key: String)
+    @Query("SELECT * FROM plays WHERE gameKey = :key") suspend fun play(key: String): PlayEntity?
+
+    /**
+     * Moves everything stored for a game onto its new key ([moves]: old -> new). Where the new key already has its own
+     * (a cover, say), that stays; launches are added together.
+     */
+    @Transaction
+    suspend fun moveKeys(moves: Map<String, String>) = moves.forEach { (old, new) ->
+        moveFavouriteKey(old, new); removeFavourite(old)
+        moveHiddenKey(old, new); unhide(old)
+        moveCoverKey(old, new); deleteCover(old)
+        moveCollectionKey(old, new); removeFromCollections(old)
+        moveSessionKey(old, new)
+        play(old)?.let { was ->
+            val now = play(new)
+            insertPlays(listOf(PlayEntity(new, maxOf(was.lastPlayedAt, now?.lastPlayedAt ?: 0), was.launchCount + (now?.launchCount ?: 0))))
+            deletePlay(old)
+        }
+    }
 
     // --- Backup and restore ---------------------------------------------------------------------
 

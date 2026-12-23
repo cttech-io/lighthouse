@@ -407,6 +407,14 @@ class AppSettings(context: Context) {
         changed()
     }
 
+    /** A game's file moved ([moves]: old key -> new key): its emulator and "counts as a game" choices go along. */
+    fun moveGames(moves: Map<String, String>) {
+        fun <V> Map<String, V>.moved(): Map<String, V>? =
+            if (keys.none { it in moves }) null else filterKeys { it in moves }.mapKeys { moves.getValue(it.key) } + filterKeys { it !in moves }
+        gameEmulators.moved()?.let { gameEmulators = it; writeMap(KEY_GAME_EMULATORS, it) }
+        gameOverrides.moved()?.let { m -> gameOverrides = m; writeMap(KEY_GAME_OVERRIDES, m.mapValues { if (it.value) "1" else "0" }) }
+    }
+
     // --- "Counts as a game" overrides ---------------------------------------------------------------
 
     /** Game key -> true/false, overriding the automatic guess for Continue playing. */
@@ -461,6 +469,8 @@ class AppSettings(context: Context) {
         prefs.all.keys.filter { it !in NOT_BACKED_UP }.forEach { edit.remove(it) }
         for ((k, v) in values) {
             if (k in NOT_BACKED_UP) continue
+            // SharedPreferences throws when a value is read as another type, which would crash every start.
+            if (!hasRightType(k, v)) { android.util.Log.w("LighthouseSettings", "backup has the wrong kind of value for $k"); continue }
             when (v) {
                 is String -> edit.putString(k, if (k in GAME_KEYED) remapJsonKeys(v, mapKey) else v)
                 is Boolean -> edit.putBoolean(k, v)
@@ -533,6 +543,24 @@ class AppSettings(context: Context) {
 
         /** Kept out of backups: setup progress, one-time notices and offers, and when this device last backed up. */
         val NOT_BACKED_UP = setOf(KEY_SETUP_DONE, KEY_SETUP_STEP, KEY_CORE_HINTS, KEY_COVER_OFFERED, KEY_LAST_BACKUP, KEY_HAPTICS, KEY_START_MESSAGE)
+
+        private val BOOLEANS = setOf(KEY_SWAP_AB, KEY_ROOT, KEY_TS_EXIT_LAN, KEY_COVER_APPS, KEY_HOME_STATS, KEY_AUTO_BACKUP)
+        private val SETS = setOf(KEY_HIDDEN_TABS, KEY_HOME_HIDDEN)
+        private val STRINGS = setOf(
+            KEY_HAPTIC_STRENGTH, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
+            KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
+            KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_ORDER,
+        )
+
+        /** Settings this version doesn't know are let through: nothing reads them. */
+        fun hasRightType(key: String, value: Any): Boolean = when (key) {
+            in BOOLEANS -> value is Boolean
+            in SETS -> value is Set<*>
+            in STRINGS -> value is String
+            KEY_DIM -> value is Float
+            KEY_ACCENT -> value is Int
+            else -> true
+        }
 
         /** JSON maps keyed by game: moved onto the restoring device's games. */
         val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES)

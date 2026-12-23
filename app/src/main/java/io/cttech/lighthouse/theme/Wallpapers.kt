@@ -42,8 +42,9 @@ class Wallpapers(private val context: Context) {
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         // A new name each time, so image caches never show the previous picture.
         val name = "wallpaper-${System.currentTimeMillis()}.$ext"
-        dir.mkdirs()
-        File(dir, name).writeBytes(bytes)
+        val saved = runCatching { dir.mkdirs(); File(dir, name).writeBytes(bytes) }
+            .onFailure { Log.w(TAG, "couldn't save the wallpaper", it); File(dir, name).delete() } // the storage is full, say
+        if (saved.isFailure) return null
         keepOnly(name)
         return name
     }
