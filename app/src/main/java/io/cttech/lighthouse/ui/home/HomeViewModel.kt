@@ -11,6 +11,8 @@ import io.cttech.lighthouse.data.db.gameKey
 import io.cttech.lighthouse.launch.GameLauncher
 import io.cttech.lighthouse.launch.LaunchProfile
 import io.cttech.lighthouse.launch.LaunchResult
+import io.cttech.lighthouse.library.Disc
+import io.cttech.lighthouse.library.Discs
 import io.cttech.lighthouse.library.PlatformCatalog
 import kotlinx.coroutines.launch
 import io.cttech.lighthouse.library.ScanInfo
@@ -104,10 +106,41 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun launch(game: Game) {
         if (launching) return // A pressed again while root or the emulator is still being checked
         launching = true
-        viewModelScope.launch { try { start(game) } finally { launching = false } }
+        viewModelScope.launch {
+            try {
+                val discs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { game.path?.let { Discs.of(File(it)) }.orEmpty() }
+                if (discs.isEmpty()) start(game)
+                else {
+                    _optionsFor.value = null
+                    val last = settings.lastDiscs[game.key]
+                    _discsFor.value = DiscChoice(game, discs, discs.firstOrNull { it.file.name == last })
+                }
+            } finally { launching = false }
+        }
     }
 
     private var launching = false
+
+    /** [last]: the disc played last time, which the pop-up opens on. */
+    data class DiscChoice(val game: Game, val discs: List<Disc>, val last: Disc?)
+
+    private val _discsFor = MutableStateFlow<DiscChoice?>(null)
+    /** A game with several discs and no playlist is about to start: which disc? */
+    val discsFor: StateFlow<DiscChoice?> = _discsFor
+    fun closeDiscs() { _discsFor.value = null }
+
+    fun playDisc(game: Game, disc: Disc) {
+        _discsFor.value = null
+        settings.rememberDisc(game.key, disc.file.name)
+        play(game.copy(path = disc.file.path)) // still the same game: its favourite, play time and emulator
+    }
+
+    /** Starts [game]'s own file, without asking which disc. */
+    private fun play(game: Game) {
+        if (launching) return
+        launching = true
+        viewModelScope.launch { try { start(game) } finally { launching = false } }
+    }
 
     private suspend fun start(game: Game) {
         when (val r = launcher.launch(game) { id -> !settings.coreHintShown(id) }) {
@@ -125,7 +158,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun grantStorageAndRetry(pkg: String) {
         viewModelScope.launch {
             val game = pendingRetry
-            if (launcher.grantStorageWithRoot(pkg) && game != null) { _launchIssue.value = null; launch(game) }
+            if (launcher.grantStorageWithRoot(pkg) && game != null) { _launchIssue.value = null; play(game) }
             else _launchIssue.value = LaunchResult.Failed("Couldn't grant storage access with root. Use the app's settings instead.")
         }
     }
@@ -134,7 +167,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun playPending() {
         val game = pendingRetry
         _launchIssue.value = null
-        if (game != null) launch(game)
+        if (game != null) play(game)
     }
 
     fun openAppInfo(pkg: String) = launcher.openAppInfo(pkg)

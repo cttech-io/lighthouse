@@ -3,6 +3,7 @@
 ## Unreleased (0.5.0)
 
 **New**
+- **Multi-disc games ask which disc to play** when they have no `.m3u` playlist. Before, only the first disc could be started. The list opens on the disc you played last. Games with a playlist still start straight away.
 - **Games on an SD card that's out stay where they are, greyed out**, on HOME, every layout and in Search, rather than leaving the shelves. Playing one says the card isn't in. If the same game is also on internal storage, that copy is shown. For a card that's gone for good, remove its folder in Settings → Library.
 
 **Changed**

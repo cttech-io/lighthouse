@@ -92,7 +92,7 @@ internal fun GameDetailsPage(
     onToggleFavourite: () -> Unit,
     /** A (or a tap) on the cover: the cover picker, which also removes a cover. */
     onChangeCover: () -> Unit,
-    /** False while the cover picker is open over the page: it must be able to take focus. */
+    /** False while a pop-up (the cover picker, which disc) is open over the page: it must be able to take focus. */
     active: Boolean = true,
     onClose: () -> Unit,
 ) {
@@ -101,14 +101,16 @@ internal fun GameDetailsPage(
     val play = remember { FocusRequester() }
     val cover = remember { FocusRequester() }
     var coverFocused by remember { mutableStateOf(false) }
-    // Back from the cover picker: focus returns to the cover, where it was.
+    // Back from a pop-up: focus returns to what opened it, the cover (cover picker) or Play (which disc).
+    var openedBy by remember { mutableStateOf(cover) }
     var pickerWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(active) {
         if (!active) { pickerWasOpen = true; return@LaunchedEffect }
         if (!pickerWasOpen) return@LaunchedEffect
         pickerWasOpen = false
-        repeat(30) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { cover.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
+        repeat(30) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { openedBy.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
     }
+    fun changeCover() { openedBy = cover; onChangeCover() }
     val scope = rememberCoroutineScope()
     var info by remember(game.key) { mutableStateOf<InfoState>(InfoState.Loading) }
     var lastPlayed by remember(game.key) { mutableStateOf<Long?>(null) }
@@ -149,7 +151,7 @@ internal fun GameDetailsPage(
     fun download() { scope.launch { fetch() } }
 
     if (active) ProvideHints(listOf("B" to "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to if (coverFocused) "Change cover" else "Select")) { b ->
-        when (b) { "B" -> onClose(); "X" -> onToggleFavourite(); "A" -> if (coverFocused) onChangeCover() }
+        when (b) { "B" -> onClose(); "X" -> onToggleFavourite(); "A" -> if (coverFocused) changeCover() }
     }
     BoxWithConstraints(
         Modifier
@@ -180,7 +182,7 @@ internal fun GameDetailsPage(
                     isFavourite = isFavourite,
                     modifier = Modifier.width(coverWidth).focusRequester(cover).onFocusChanged { coverFocused = it.isFocused },
                     onFocused = {},
-                    onLaunch = onChangeCover, // A on the cover changes it; Play is the button beside it
+                    onLaunch = ::changeCover, // A on the cover changes it; Play is the button beside it
                     onToggleFavourite = onToggleFavourite,
                 )
                 Text(
@@ -210,7 +212,7 @@ internal fun GameDetailsPage(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    PillButton("Play", Modifier.focusRequester(play), onClick = onPlay)
+                    PillButton("Play", Modifier.focusRequester(play)) { openedBy = play; onPlay() }
                     PillButton(if (isFavourite) "★ Favourite" else "☆ Favourite", onClick = onToggleFavourite)
                     when (info) {
                         InfoState.NotDownloaded ->
