@@ -118,4 +118,32 @@ class LibraryDaoTest {
         dao.deleteCover("ps2|a.iso")
         assertTrue(dao.covers().isEmpty())
     }
+
+    /** Android 11's SQLite takes at most 999 values in a statement: this used to throw, and take HOME down with it. */
+    @Test
+    fun replaceGames_removesMoreThan999() = runBlocking {
+        dao.replaceGames("ps2", GameKind.ROM, List(2_100) { rom("$it.iso") })
+        dao.replaceGames("ps2", GameKind.ROM, listOf(rom("7.iso")))
+        assertEquals(listOf("7.iso"), dao.allGames().map { it.locator })
+    }
+
+    @Test
+    fun moveKeys_takesEverythingAlongAndMergesLaunches() = runBlocking {
+        dao.addFavourite(FavouriteEntity("ps2|old", 5))
+        dao.hide(HiddenEntity("ps2|old", 6))
+        dao.putCover(CoverEntity("ps2|old", "old.jpg", "libretro", 7))
+        dao.putCover(CoverEntity("ps2|new", "new.jpg", "picked", 8))
+        dao.insertCollections(listOf(CollectionEntity(1, "Co-op", 1)))
+        dao.addToCollection(CollectionItemEntity(1, "ps2|old", 9))
+        dao.insertSession(SessionEntity(gameKey = "ps2|old", packageName = "p", startedAt = 1, endedAt = 2, playedMs = 60_000))
+        dao.recordLaunch("ps2|old", 100); dao.recordLaunch("ps2|old", 200); dao.recordLaunch("ps2|new", 150)
+
+        dao.moveKeys(mapOf("ps2|old" to "ps2|new"))
+
+        assertEquals(listOf("ps2|new"), dao.userDataKeys())
+        assertEquals(5L, dao.favourites().single().addedAt)
+        assertEquals("new.jpg", dao.covers().single().path) // the new file's own cover stays
+        assertEquals(listOf(3 to 200L), dao.plays().map { it.launchCount to it.lastPlayedAt })
+        assertEquals(60_000L, dao.observePlayTime().first().single().playedMs)
+    }
 }

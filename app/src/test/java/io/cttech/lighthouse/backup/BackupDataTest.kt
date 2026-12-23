@@ -109,6 +109,35 @@ class KeyMatcherTest {
     }
 }
 
+class KeyMatcherMovedTest {
+    @Test
+    fun aGameInAnotherFolder() {
+        val here = "ps2|/storage/9876-FEDC/PS2/Okami (USA).iso"
+        assertEquals(here, KeyMatcher(listOf(here)).moved("ps2|/storage/1234-ABCD/Games/Sony/Okami (USA).iso"))
+    }
+
+    @Test
+    fun aGameThatIsHereOrNowhereStays() {
+        val here = "ps2|/storage/9876-FEDC/PS2/Okami (USA).iso"
+        assertNull(KeyMatcher(listOf(here)).moved(here))
+        assertNull(KeyMatcher(listOf(here)).moved("ps2|/storage/9876-FEDC/PS2/Ico.iso"))
+        assertNull(KeyMatcher(listOf(here)).moved("android|com.foo"))
+    }
+
+    @Test
+    fun aNameManyGamesShareNeedsItsFolderToo() {
+        val m = KeyMatcher(listOf("psp|/storage/emulated/0/PSP/Patapon/EBOOT.PBP"))
+        assertNull(m.moved("psp|/storage/1234-ABCD/PSP/Daxter/EBOOT.PBP"))
+        assertEquals("psp|/storage/emulated/0/PSP/Patapon/EBOOT.PBP", m.moved("psp|/storage/1234-ABCD/PSP/Patapon/EBOOT.PBP"))
+    }
+
+    @Test
+    fun aFirstDiscBecomesItsPlaylist() {
+        val m3u = "ps1|/storage/emulated/0/PS1/Final Fantasy VII (USA).m3u"
+        assertEquals(m3u, KeyMatcher(listOf(m3u)).map("ps1|/storage/1234-ABCD/PS1/Final Fantasy VII (USA) (Disc 1).chd"))
+    }
+}
+
 class RelocateFolderTest {
     private val roots = listOf("/storage/emulated/0", "/storage/9876-FEDC")
 

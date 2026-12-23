@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.library
 
+import io.cttech.lighthouse.launch.RomCompanions
 import java.io.File
 
 data class ScannedRom(
@@ -19,15 +20,44 @@ object RomScanner {
     /** Folders that hold emulator support files, never games. Matched as whole words in the folder name. */
     private val skipDirWords = setOf("bios", "firmware", "keys", "mods", "mod", "saves", "save", "states", "cheats", "images", "covers", "update", "updates", "dlc")
 
-    private val switchUpdate = Regex("""\[v[1-9]\d*]|\bv[1-9]\d{3,}\b|\bupdate\b|\bdlc\b""", RegexOption.IGNORE_CASE)
+    // Not at the very start of the name: "DLC Quest" is a game.
+    private val switchUpdate = Regex("""\[v[1-9]\d*]|\bv[1-9]\d{3,}\b|(?<!^)\bupdate\b|(?<!^)\bdlc\b""", RegexOption.IGNORE_CASE)
+
+    /** Tags that make a file a different game from the one it's named after, not another copy of it. */
+    private val hackTag = Regex("""[(\[]([^)\]]*\b(?:hack|romhack|randomi[sz]ed|randomi[sz]er|nuzlocke|mod|modded)\b[^)\]]*)[)\]]""", RegexOption.IGNORE_CASE)
 
     fun scan(platform: PlatformDef, dirs: List<File>): List<ScannedRom> {
-        val out = linkedMapOf<String, ScannedRom>()     // sortKey -> first occurrence wins (dedupes copies), but a .nup beats a dump
-        for (dir in dirs) walk(platform, dir, 0, out)
-        return out.values.sortedBy { it.sortKey }
+        val files = mutableListOf<File>()
+        for (dir in dirs) walk(platform, dir, 0, files)
+        // The discs a playlist lists and the tracks a sheet lists are part of that game, not games of their own.
+        val parts = files.filter { it.extension.lowercase() in SHEETS }
+            .flatMapTo(HashSet()) { sheet -> runCatching { RomCompanions.of(sheet) }.getOrDefault(emptyList()).map { it.path } }
+        val roms = linkedMapOf<Pair<String, String>, ScannedRom>() // title and hack -> the first copy wins, unless a later one is preferred
+        for (f in files) {
+            if (parts.isNotEmpty() && runCatching { f.canonicalPath }.getOrDefault(f.path) in parts) continue
+            val title = TitleCleaner.clean(f.name)
+            val sortKey = TitleCleaner.sortKey(title)
+            val key = sortKey to hackTag.find(f.name)?.groupValues?.get(1)?.trim().orEmpty()
+            val kept = roms[key]
+            if (kept == null || preference(f) > preference(File(kept.path))) roms[key] = ScannedRom(title, sortKey, f.absolutePath, f.length(), f.lastModified())
+        }
+        // A hack beside the game it's made from says which it is, so the two cards can be told apart.
+        return roms.map { (key, rom) ->
+            val (sortKey, hack) = key
+            if (hack.isEmpty() || roms.keys.none { it.first == sortKey && it != key }) rom
+            else "${rom.title} ($hack)".let { rom.copy(title = it, sortKey = TitleCleaner.sortKey(it)) }
+        }.sortedBy { it.sortKey }
     }
 
-    private fun walk(platform: PlatformDef, dir: File, depth: Int, out: MutableMap<String, ScannedRom>) {
+    /**
+     * Which of a game's files its card plays: Peanuts Native's build before the dump it was made from, and a playlist
+     * before its discs (so every disc can be reached).
+     */
+    private fun preference(f: File) = when (f.extension.lowercase()) { NATIVE_BUILD -> 2; "m3u" -> 1; else -> 0 }
+
+    private val SHEETS = setOf("m3u", "cue")
+
+    private fun walk(platform: PlatformDef, dir: File, depth: Int, out: MutableList<File>) {
         if (depth > MAX_DEPTH) return
         val entries = dir.listFiles() ?: return
         val names = entries.mapTo(HashSet()) { it.name.lowercase() }
@@ -43,12 +73,7 @@ object RomScanner {
             if (platform.skipUpdatesAndDlc && ext != NATIVE_BUILD && switchUpdate.containsMatchIn(f.name)) continue
             // A .bin with a matching .cue is a track of that disc, not a game of its own.
             if (ext == "bin" && "${f.nameWithoutExtension.lowercase()}.cue" in names) continue
-            val title = TitleCleaner.clean(f.name)
-            val key = TitleCleaner.sortKey(title)
-            val rom = ScannedRom(title, key, f.absolutePath, f.length(), f.lastModified())
-            // A game that's both a dump and Peanuts Native's build of it is one card, which plays the native build.
-            val kept = out[key]
-            if (kept == null || (ext == NATIVE_BUILD && !kept.path.endsWith(".$NATIVE_BUILD", ignoreCase = true))) out[key] = rom
+            out += f
         }
     }
 

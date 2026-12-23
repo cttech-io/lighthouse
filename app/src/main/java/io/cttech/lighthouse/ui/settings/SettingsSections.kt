@@ -131,7 +131,7 @@ internal fun StorageSection(vm: HomeViewModel, hasAccess: Boolean, first: Modifi
     if (hasAccess) {
         SettingRow("All files access", "Allowed", first, note = "Lighthouse can read your ROM folders and spots new games as soon as they're copied.") {}
     } else {
-        SettingRow("All files access", "Grant…", first, note = "Needed to find ROM folders (like Games/PS2 on your SD card). Lighthouse only reads your game folders.") {
+        SettingRow("All files access", "Grant…", first, note = "Needed to find ROM folders (like Games/PS2 on your SD card). Lighthouse never changes your games.") {
             vm.storageAccessIntent()?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
     }

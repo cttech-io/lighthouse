@@ -51,12 +51,12 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Crashed on the last few starts: the recovery screen instead, before anything that might crash again runs.
         val crashGuard = CrashGuard.get(this)
+        crashGuard.started() // first: it's what counts a native crash or freeze on the last start
         if (crashGuard.inLoop()) {
             startActivity(RecoveryActivity.intent(this))
             finish()
             return
         }
-        crashGuard.started()
         enableEdgeToEdge()
         syncWindowState()
         val settings = (application as LighthouseApp).settings

@@ -16,15 +16,16 @@ import kotlin.math.abs
 class CoverStore(context: Context) {
     private val dir = File(context.filesDir, "covers").apply { mkdirs() }
 
-    /** Normalises [bytes] (any image) to a 2:3 cover and saves it; returns the file, or null if undecodable. */
+    /** Normalises [bytes] (any image) to a 2:3 cover and saves it; returns the file, or null if undecodable or the storage is full. */
     fun save(gameKey: String, bytes: ByteArray): File? {
         val src = decodeBounded(bytes) ?: return null
         val cover = CoverNormalizer.toCover(src)
         // Unique name per save so image caches never show a stale cover after a replacement.
         val out = File(dir, "${sha1(gameKey)}-${System.currentTimeMillis().toString(36)}.jpg")
-        out.outputStream().use { cover.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val saved = runCatching { dir.mkdirs(); out.outputStream().use { cover.compress(Bitmap.CompressFormat.JPEG, 90, it) } }.getOrDefault(false)
         if (cover !== src) cover.recycle()
         src.recycle()
+        if (!saved) { out.delete(); return null } // the old cover stays
         dir.listFiles { f -> f.name.startsWith(sha1(gameKey)) && f != out }?.forEach { it.delete() }
         return out
     }

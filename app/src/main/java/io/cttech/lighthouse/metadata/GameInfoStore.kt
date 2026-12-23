@@ -2,6 +2,7 @@ package io.cttech.lighthouse.metadata
 
 import android.content.Context
 import android.util.Log
+import io.cttech.lighthouse.covers.LookupFailed
 import io.cttech.lighthouse.library.PlatformCatalog
 import io.cttech.lighthouse.library.TitleCleaner
 import io.cttech.lighthouse.model.Game
@@ -36,6 +37,8 @@ class GameInfoStore(
     context: Context,
     private val steam: SteamStore = SteamStore(),
     private val wikipedia: Wikipedia = Wikipedia(),
+    /** Downloads (url, to, progress 0..1 or -1); false on any failure. Swapped in tests. */
+    private val getFile: (String, File, (Float) -> Unit) -> Boolean = ::downloadTo,
 ) {
     private val dir = File(context.filesDir, "gameinfo")
     private val onlineFile = File(dir, "online.tsv")
@@ -45,6 +48,8 @@ class GameInfoStore(
     /** Game key -> what Steam or Wikipedia said, or null for "looked, not found". Loaded on first use. */
     private var online: MutableMap<String, GameInfo?>? = null
     private val lock = Mutex()
+    /** One database download at a time. */
+    private val downloading = Mutex()
     private val _changes = kotlinx.coroutines.flow.MutableStateFlow(0)
     /** Goes up whenever stored game info changes (a download, a lookup, a typed name, a delete), so views can re-read. */
     val changes: kotlinx.coroutines.flow.StateFlow<Int> = _changes
@@ -78,8 +83,11 @@ class GameInfoStore(
         if (needsDatabase(game) && !download(game.platformId, onProgress)) return@withContext false
         val lib = if (sourceFor(game) == InfoSource.Libretro) fromLibretro(game) else null
         if (lib != null && !needsFullDescription(game, lib)) return@withContext true
-        fetchOnline(game)
+        fetchOnline(game) == Lookup.Saved
     }
+
+    /** How asking Steam and Wikipedia about a game went. Only [Saved] (found, or really not there) is remembered. */
+    private enum class Lookup { Saved, Failed, Offline }
 
     /**
      * Automatic game info: every libretro platform in [games] that isn't downloaded yet, then every game they
@@ -89,9 +97,15 @@ class GameInfoStore(
     suspend fun fetchLibrary(games: List<Game>) = withContext(Dispatchers.IO) {
         games.filter { sourceFor(it) == InfoSource.Libretro }.map { it.platformId }.distinct()
             .filterNot(::isDownloaded).forEach { download(it) }
+        var failures = 0
         for (g in games) {
             if (!g.isGame || (isReady(g) && !canTopUp(g))) continue
-            if (!fetchOnline(g)) break // offline: try again after the next scan
+            // Offline, or several games in a row without an answer (a rate limit): try again after the next scan.
+            when (fetchOnline(g)) {
+                Lookup.Offline -> break
+                Lookup.Failed -> if (++failures >= MAX_FAILURES) break
+                Lookup.Saved -> failures = 0
+            }
             kotlinx.coroutines.delay(500)
         }
     }
@@ -135,7 +149,7 @@ class GameInfoStore(
 
     /**
      * "Search by name" on the details page: remembers [name] for the game (blank forgets it), drops what was
-     * found before, and looks it up again under that name. False only when offline.
+     * found before, and looks it up again under that name. False when offline or there was no answer.
      */
     suspend fun lookUpAs(game: Game, name: String): Boolean = withContext(Dispatchers.IO) {
         val map = nameEntries()
@@ -146,10 +160,50 @@ class GameInfoStore(
             changed()
             runCatching {
                 dir.mkdirs()
-                namesFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v.replace('\t', ' ').replace('\n', ' ')); w.write("\n") } }
+                writeNames(map)
             }
         }
         fetch(game)
+    }
+
+    private fun writeNames(map: Map<String, String>) = replaceFile(namesFile) { w ->
+        map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v.replace('\t', ' ').replace('\n', ' ')); w.write("\n") }
+    }
+
+    private fun writeOnline(map: Map<String, GameInfo?>) = replaceFile(onlineFile) { w ->
+        map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v?.toLine().orEmpty()); w.write("\n") }
+    }
+
+    /** Written in full beside [file] first, so being killed halfway never loses what was there. Call with [lock] held. */
+    private fun replaceFile(file: File, write: (java.io.Writer) -> Unit) {
+        dir.mkdirs()
+        val part = File(dir, "${file.name}.part")
+        try {
+            part.bufferedWriter().use(write)
+            if (!part.renameTo(file)) throw java.io.IOException("couldn't replace ${file.name}")
+        } finally {
+            part.delete()
+        }
+    }
+
+    /** Every game with a typed name or an online answer. */
+    suspend fun gameKeys(): Set<String> = nameEntries().keys + onlineEntries().keys
+
+    /** A game's file moved ([moves]: old key -> new key): its typed name and answers go along. */
+    suspend fun moveKeys(moves: Map<String, String>) = withContext(Dispatchers.IO) {
+        val names = nameEntries()
+        val online = onlineEntries()
+        lock.withLock {
+            var namesMoved = false
+            var onlineMoved = false
+            for ((old, new) in moves) {
+                names.remove(old)?.let { names.putIfAbsent(new, it); namesMoved = true }
+                if (online.containsKey(old)) { val info = online.remove(old); if (online[new] == null) online[new] = info; onlineMoved = true }
+            }
+            if (namesMoved) writeNames(names)
+            if (onlineMoved) writeOnline(online)
+            if (namesMoved || onlineMoved) changed()
+        }
     }
 
     private suspend fun onlineEntries(): MutableMap<String, GameInfo?> = withContext(Dispatchers.IO) {
@@ -165,12 +219,15 @@ class GameInfoStore(
                 // PSP / DS games, whose Wikipedia article was picked with the two platforms mixed up (before 0.3.4).
                 // Version 3 (0.3.6): Wikipedia is also searched under libretro's name for the game.
                 val version = File(dir, ONLINE_VERSION_FILE)
-                if (onlineFile.isFile && runCatching { version.readText().trim() }.getOrNull() != ONLINE_VERSION) {
+                // Version 4 (0.4.1): a lookup that got no answer used to be saved as "not found".
+                val saved = runCatching { version.readText().trim() }.getOrNull()
+                if (onlineFile.isFile && saved != ONLINE_VERSION) {
+                    val mixedUp = (saved?.toIntOrNull() ?: 0) < 3
                     map.entries.removeAll { (key, info) ->
-                        info == null || (GameInfo.SOURCE_WIKIPEDIA in info.source && (key.startsWith("psp|") || key.startsWith("nds|")))
+                        info == null || (mixedUp && GameInfo.SOURCE_WIKIPEDIA in info.source && (key.startsWith("psp|") || key.startsWith("nds|")))
                     }
                     runCatching {
-                        onlineFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v?.toLine().orEmpty()); w.write("\n") } }
+                        writeOnline(map)
                         version.writeText(ONLINE_VERSION)
                     }
                 } else if (!version.isFile) runCatching { dir.mkdirs(); version.writeText(ONLINE_VERSION) }
@@ -179,9 +236,26 @@ class GameInfoStore(
         }
     }
 
-    /** Steam (for its kinds of game), then Wikipedia. False only when offline; "not found" is remembered. */
-    private suspend fun fetchOnline(game: Game): Boolean = withContext(Dispatchers.IO) {
-        if (!reachable()) return@withContext false
+    /** Steam (for its kinds of game), then Wikipedia. "Not found" is remembered; no answer isn't. */
+    private suspend fun fetchOnline(game: Game): Lookup = withContext(Dispatchers.IO) {
+        if (!reachable()) return@withContext Lookup.Offline
+        val info = try {
+            lookUp(game)
+        } catch (e: LookupFailed) {
+            Log.w(TAG, "online ${game.title}: no answer (${e.message})")
+            return@withContext Lookup.Failed
+        }
+        val map = onlineEntries()
+        lock.withLock {
+            map[game.key] = info
+            changed()
+            runCatching { writeOnline(map) }.onFailure { Log.w(TAG, "write online cache failed", it) }
+        }
+        Log.i(TAG, "online ${game.title}: ${info?.let { "${it.source} ${it.name}" } ?: "not found"}")
+        Lookup.Saved
+    }
+
+    private suspend fun lookUp(game: Game): GameInfo? {
         val typed = nameEntries()[game.key]
         // The typed name alone; else libretro's name for the game, if it has one (the standard title: "Okami" where
         // the file says "Ookami"), then the name with abbreviations spelled out ("RDR"), then as it is.
@@ -199,18 +273,7 @@ class GameInfoStore(
                 found.withDescriptionFrom(wiki)?.let { info = it }
             }
         }
-        if (info == null) info = names.firstNotNullOfOrNull { wikipedia.find(it, game.platformId) }
-        val map = onlineEntries()
-        lock.withLock {
-            map[game.key] = info
-            changed()
-            runCatching {
-                dir.mkdirs()
-                onlineFile.bufferedWriter().use { w -> map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(v?.toLine().orEmpty()); w.write("\n") } }
-            }.onFailure { Log.w(TAG, "write online cache failed", it) }
-        }
-        Log.i(TAG, "online ${game.title}: ${info?.let { "${it.source} ${it.name}" } ?: "not found"}")
-        true
+        return info ?: names.firstNotNullOfOrNull { wikipedia.find(it, game.platformId) }
     }
 
     /** DroidDeck and GameNative's Steam games name their Steam app id in the file. */
@@ -239,6 +302,14 @@ class GameInfoStore(
      */
     suspend fun download(platformId: String, onProgress: (Float) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         val systems = SYSTEMS[platformId] ?: return@withContext false
+        val asked = System.currentTimeMillis()
+        downloading.withLock {
+            // Someone else (automatic game info, a details page) got it while this call waited.
+            if (file(platformId).lastModified() > asked) true else downloadLocked(platformId, systems, onProgress)
+        }
+    }
+
+    private suspend fun downloadLocked(platformId: String, systems: List<String>, onProgress: (Float) -> Unit): Boolean {
         dir.mkdirs()
         val tmp = File(dir, "$platformId.tmp")
         val ok = runCatching {
@@ -247,7 +318,7 @@ class GameInfoStore(
                 systems.forEachIndexed { i, system ->
                     val rdb = File(dir, "download.rdb")
                     try {
-                        if (!fetch(url(system), rdb) { p -> onProgress(if (p < 0) -1f else (i + p) / systems.size) }) error("download failed: $system")
+                        if (!getFile(url(system), rdb) { p -> onProgress(if (p < 0) -1f else (i + p) / systems.size) }) error("download failed: $system")
                         rdb.inputStream().use { input ->
                             RetroDb.read(input) { r -> GameInfo.fromRecord(r)?.let { out.write(it.toLine()); out.write("\n"); kept++ } }
                         }
@@ -259,7 +330,7 @@ class GameInfoStore(
             Log.i(TAG, "$platformId: kept $kept entries")
             kept > 0
         }.onFailure { Log.w(TAG, "download $platformId failed: ${it.message}") }.getOrDefault(false)
-        if (ok && tmp.renameTo(file(platformId))) {
+        return if (ok && tmp.renameTo(file(platformId))) {
             lock.withLock { cache.remove(platformId) }
             changed()
             true
@@ -283,15 +354,17 @@ class GameInfoStore(
     }
 
     suspend fun delete(platformId: String) = withContext(Dispatchers.IO) {
+        file(platformId).delete()
         lock.withLock { cache.remove(platformId) }
         changed()
-        file(platformId).delete()
     }
 
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            dir.listFiles()?.forEach { it.delete() }
+            cache.clear(); online = null; names = null
+        }
         changed()
-        lock.withLock { cache.clear(); online = null; names = null }
-        dir.listFiles()?.forEach { it.delete() }
     }
 
     /** For a backup: the names typed with Search by name. */
@@ -347,35 +420,6 @@ class GameInfoStore(
 
     private fun file(platformId: String) = File(dir, "$platformId$SUFFIX")
 
-    private fun fetch(url: String, to: File, onProgress: (Float) -> Unit): Boolean {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 20_000
-        c.setRequestProperty("User-Agent", "Lighthouse (+https://github.com/cttech-io/lighthouse)")
-        try {
-            if (c.responseCode != 200) return false
-            val total = c.contentLengthLong
-            if (total > MAX_BYTES) return false
-            var done = 0L
-            c.inputStream.use { input ->
-                to.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        done += n
-                        if (done > MAX_BYTES) return false
-                        out.write(buf, 0, n)
-                        onProgress(if (total > 0) (done.toFloat() / total).coerceAtMost(1f) else -1f)
-                    }
-                }
-            }
-            return true
-        } finally {
-            c.disconnect()
-        }
-    }
-
     companion object {
         private const val ONLINE_VERSION_FILE = "online.version"
         private const val TAG = "LighthouseGameInfo"
@@ -383,9 +427,10 @@ class GameInfoStore(
         /** [Downloaded.platformId] of the per-game Steam / Wikipedia lookups. */
         const val ONLINE = "online"
         /** Bumped when online lookups improve enough that saved "not found" answers deserve another try. */
-        private const val ONLINE_VERSION = "3"
+        private const val ONLINE_VERSION = "4"
+        /** Games in a row without an answer before automatic game info gives up until the next scan. */
+        private const val MAX_FAILURES = 3
         private val STEAM_PLATFORMS = setOf(PlatformCatalog.MOONLIGHT, PlatformCatalog.DROIDDECK, PlatformCatalog.GAMENATIVE, PlatformCatalog.SHORTCUTS)
-        private const val MAX_BYTES = 32L * 1024 * 1024
 
         /** Lighthouse platform -> libretro database names (several are merged into one file). */
         val SYSTEMS: Map<String, List<String>> = mapOf(
@@ -428,3 +473,34 @@ class GameInfoStore(
 
 /** Ends in "..." or "…": the source cut it short. */
 internal fun String.isTruncated() = trimEnd().let { it.endsWith("...") || it.endsWith("…") }
+
+private const val MAX_DOWNLOAD_BYTES = 32L * 1024 * 1024
+
+private fun downloadTo(url: String, to: File, onProgress: (Float) -> Unit): Boolean {
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.connectTimeout = 10_000
+    c.readTimeout = 20_000
+    c.setRequestProperty("User-Agent", "Lighthouse (+https://github.com/cttech-io/lighthouse)")
+    try {
+        if (c.responseCode != 200) return false
+        val total = c.contentLengthLong
+        if (total > MAX_DOWNLOAD_BYTES) return false
+        var done = 0L
+        c.inputStream.use { input ->
+            to.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    done += n
+                    if (done > MAX_DOWNLOAD_BYTES) return false
+                    out.write(buf, 0, n)
+                    onProgress(if (total > 0) (done.toFloat() / total).coerceAtMost(1f) else -1f)
+                }
+            }
+        }
+        return total < 0 || done == total // fewer bytes than promised: cut short
+    } finally {
+        c.disconnect()
+    }
+}

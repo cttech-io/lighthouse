@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- **Taking out the SD card no longer resets its games.** They leave the shelves while the card is out (they couldn't be played) and come back exactly as they were, instead of all showing as recently added. Lighthouse now also notices by itself when a card is put in or taken out.
+- **Favourites, play time, covers and collections follow a game that moves** to another folder or card. This includes games added after a restore.
+- **Multi-disc games open their playlist.** With an `.m3u`, the game's card now plays that rather than disc 1, so every disc can be reached, and discs or `.cue` tracks aren't listed as games of their own.
+- **ROM hacks don't hide the original game.** "Pokemon Emerald (Randomizer)" and "Pokemon Emerald (USA)" are now two cards.
+- **Switch games with "DLC" or "Update" at the start of their name** (DLC Quest) are listed.
+- **No answer isn't "not found".** When Steam or Wikipedia was busy or the connection dropped, a game was remembered as having no info and never looked up again. Now only a real "not found" is; everything saved as not found is looked up again once.
+- **Downloading two platforms' game info at once** could save one of them with games missing. Downloads now take turns, and one that's cut short isn't kept. If a platform's details look incomplete, delete game info in Settings → Covers and get it again.
+- **New games and folders appear straight away** while covers or game info are downloading.
+- **A crash on Android 11** when 1,000 or more games of one platform went away at once, and crashes when the storage is full. Lighthouse says what went wrong instead.
+- **Restoring a backup is safer.** It doesn't start unless your current setup could be saved first, and if one part can't be restored, the rest is and Lighthouse says which. Failed backups don't leave files behind or retry every time you return to Lighthouse.
+- **Root extras give up on a root manager that doesn't answer**, rather than holding up the library.
+- The recovery screen opens one start sooner after a freeze or native crash, and pressing A repeatedly doesn't start a game twice.
+
+**Testing**
+- Unit tests now run on every change, not only for releases, and there are new device tests for the library, game info and failed backups.
+
 ## 0.4.0 (2026-12-23)
 
 **New**

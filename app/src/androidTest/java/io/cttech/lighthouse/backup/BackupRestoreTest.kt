@@ -137,4 +137,45 @@ class BackupRestoreTest {
         val saved = backups.list().single { it.beforeRestore }
         assertEquals("1 favourite", saved.summary) // so the restore can be undone
     }
+
+    @Test
+    fun noRestoreWhenTheSetupCannotBeSavedFirst() = runBlocking {
+        val dao = db.library()
+        dao.insertGames(listOf(game(oldGta)))
+        val made = backups.backUp()
+        val file = File(roots, "Lighthouse/backups/${made.name}").apply { parentFile!!.mkdirs() }
+        made.copyTo(file)
+        dao.addFavourite(FavouriteEntity(oldGta, 300))
+        // A file where the backups folder should be: nothing can be written there.
+        backups.folder().deleteRecursively()
+        backups.folder().writeText("in the way")
+
+        val result = runCatching { backups.restore(file) }
+
+        backups.folder().delete()
+        assertTrue(result.exceptionOrNull() is Backups.SafetyBackupFailed)
+        assertEquals(listOf(oldGta), dao.favourites().map { it.gameKey })
+    }
+
+    @Test
+    fun aFailedBackupLeavesNothingBehind() = runBlocking {
+        val folder = backups.folder().apply { mkdirs() }
+        File(folder, "Lighthouse-backup-2026-01-01-0000.zip.part").writeText("cut off earlier")
+        // A cover that can't be read makes writing the zip fail halfway.
+        val cover = File(context.filesDir, "covers").apply { mkdirs() }.resolve("locked.jpg").apply { writeText("x"); setReadable(false) }
+        db.library().putCover(CoverEntity(oldGta, cover.absolutePath, "libretro", 1))
+
+        assertTrue(runCatching { backups.backUp() }.isFailure)
+        assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+        cover.setReadable(true)
+        Unit
+    }
+
+    @Test
+    fun aSettingOfTheWrongTypeIsLeftOut() {
+        settings.importFromBackup(mapOf("swap_ab" to "yes", "theme_id" to "midnight", "hidden_tabs" to true)) { it }
+        val after = AppSettings(context) // used to throw here, on every start
+        assertEquals(false, after.swapAB)
+        assertEquals("midnight", after.themeId)
+    }
 }

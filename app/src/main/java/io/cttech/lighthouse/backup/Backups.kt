@@ -63,7 +63,14 @@ class Backups(
     }
 
     /** What a restore did. [missing]: games in the backup that aren't on this device (their data is kept for later). */
-    data class Restored(val games: Int, val missing: Int)
+    data class Restored(
+        val games: Int, val missing: Int,
+        /** Parts that couldn't be restored ("game info"); everything else was. */
+        val failed: List<String> = emptyList(),
+    )
+
+    /** The current setup couldn't be saved first, so the restore didn't start. */
+    class SafetyBackupFailed(cause: Throwable) : Exception("your current setup couldn't be backed up first (${cause.message ?: cause.javaClass.simpleName}). Is the storage full?", cause)
 
     /** Where new backups go: Lighthouse/backups/ on internal storage, or Lighthouse's own folder without storage access. */
     fun folder(): File =
@@ -101,7 +108,22 @@ class Backups(
         val name = "Lighthouse-backup-${SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date(now))}${kind?.let { "-$it" }.orEmpty()}.zip"
         val out = File(dir, name)
         val partial = File(dir, "$name.part")
-        ZipOutputStream(partial.outputStream().buffered()).use { zip ->
+        // Left by a backup that was cut off (Lighthouse killed halfway).
+        dir.listFiles { f -> f.name.startsWith(PREFIX) && f.name.endsWith(".zip.part") }?.forEach { it.delete() }
+        try {
+            writeZip(partial, data, covers)
+            // Written in full before it gets its real name, so a backup that's listed is never half written.
+            if (!partial.renameTo(out)) error("Couldn't save $out")
+        } finally {
+            partial.delete()
+        }
+        settings.markBackedUp(now)
+        if (kind == AUTO) prune(dir)
+        return out
+    }
+
+    private fun writeZip(to: File, data: BackupData, covers: List<CoverEntity>) {
+        ZipOutputStream(to.outputStream().buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST)); zip.write(data.toJson().toString(1).toByteArray()); zip.closeEntry()
             for (c in covers) {
                 val f = File(c.path).takeIf { c.path.isNotEmpty() && it.isFile } ?: continue
@@ -114,11 +136,6 @@ class Backups(
                 zip.putNextEntry(ZipEntry("$WALLPAPER${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
         }
-        // Written in full before it gets its real name, so a backup that's listed is never half written.
-        if (!partial.renameTo(out)) { partial.delete(); error("Couldn't save $out") }
-        settings.markBackedUp(now)
-        if (kind == AUTO) prune(dir)
-        return out
     }
 
     /** Automatic backups: the newest [KEEP_AUTO] stay; ones you made yourself are never deleted. */
@@ -128,10 +145,16 @@ class Backups(
     }
 
     /** Weekly automatic backup, if it's on and due. Called when Lighthouse comes back to the front. */
-    suspend fun backUpIfDue() {
-        if (!settings.autoBackup || System.currentTimeMillis() - settings.lastBackupAt < WEEK) return
-        runCatching { backUp(AUTO) }.onFailure { Log.w(TAG, "automatic backup failed", it) }
+    suspend fun backUpIfDue(): Unit = withContext(Dispatchers.IO) {
+        lock.withLock { // checked inside: two quick returns to Lighthouse make one backup
+            val now = System.currentTimeMillis()
+            if (!settings.autoBackup || now - settings.lastBackupAt < WEEK || now - lastFailedAt < RETRY_AFTER) return@withLock
+            runCatching { write(AUTO) }.onFailure { lastFailedAt = now; Log.w(TAG, "automatic backup failed", it) }
+        }
     }
+
+    /** When the weekly backup last failed: it isn't tried again on every return to Lighthouse. */
+    private var lastFailedAt = 0L
 
     /** Every backup on the device, newest first. */
     suspend fun list(): List<Found> = withContext(Dispatchers.IO) {
@@ -172,7 +195,7 @@ class Backups(
             val data = read(file)
             // Nothing to lose on a fresh install (restoring from setup): no backup of an empty setup cluttering the list.
             val builtUp = dao.favourites().isNotEmpty() || dao.plays().isNotEmpty() || dao.collections().isNotEmpty() || dao.hiddenItems().isNotEmpty()
-            if (builtUp) runCatching { write(BEFORE_RESTORE) }.onFailure { Log.w(TAG, "backup before restore failed", it) }
+            if (builtUp) runCatching { write(BEFORE_RESTORE) }.onFailure { throw SafetyBackupFailed(it) }
             val matcher = KeyMatcher(dao.allGames().map { it.key })
             val key = matcher::map
 
@@ -204,17 +227,24 @@ class Backups(
             val used = dao.covers().map { it.path }.toSet()
             coversDir.listFiles()?.filter { it.absolutePath !in used }?.forEach { it.delete() }
 
-            restoreFolders(data.folders)
-            ZipFile(file).use { zip ->
-                val files = zip.entries().asSequence().filter { it.name.startsWith("gameinfo/") && !it.isDirectory }
-                    .associate { e -> e.name.substringAfterLast('/') to { zip.getInputStream(e) } }
-                gameInfo.restore(data.typedNames, files, key)
+            // The library is replaced from here on, so one part failing doesn't stop the rest; it's named afterwards.
+            val failed = mutableListOf<String>()
+            suspend fun part(name: String, restore: suspend () -> Unit) {
+                runCatching { restore() }.onFailure { Log.w(TAG, "restoring $name failed", it); failed += name }
             }
-            restoreWallpaper(file)
-            settings.importFromBackup(data.settings, key)
+            part("folders") { restoreFolders(data.folders) }
+            part("game info") {
+                ZipFile(file).use { zip ->
+                    val files = zip.entries().asSequence().filter { it.name.startsWith("gameinfo/") && !it.isDirectory }
+                        .associate { e -> e.name.substringAfterLast('/') to { zip.getInputStream(e) } }
+                    gameInfo.restore(data.typedNames, files, key)
+                }
+            }
+            part("wallpaper") { restoreWallpaper(file) }
+            part("settings") { settings.importFromBackup(data.settings, key) }
 
             val games = data.gameKeys()
-            Restored(games.size, matcher.unmatched(games).size)
+            Restored(games.size, matcher.unmatched(games).size, failed)
         }
     }
 
@@ -250,6 +280,7 @@ class Backups(
         const val AUTO = "auto"
         const val BEFORE_RESTORE = "before-restore"
         private const val KEEP_AUTO = 4
+        private const val RETRY_AFTER = 6L * 60 * 60 * 1000
         private const val WEEK = 7L * 24 * 60 * 60 * 1000
     }
 }

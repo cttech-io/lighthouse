@@ -1,0 +1,145 @@
+package io.cttech.lighthouse.library
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.cttech.lighthouse.data.db.FavouriteEntity
+import io.cttech.lighthouse.data.db.GameEntity
+import io.cttech.lighthouse.data.db.GameKind
+import io.cttech.lighthouse.data.db.LighthouseDatabase
+import io.cttech.lighthouse.storage.LibraryWatcher
+import io.cttech.lighthouse.storage.StorageAccess
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** What the library does when storage or the database isn't as expected: a card taken out, moved files, errors. */
+@RunWith(AndroidJUnit4::class)
+class LibraryRepositoryTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val root = File(app.cacheDir, "library-test")
+    private lateinit var db: LighthouseDatabase
+    private val dao get() = db.library()
+    /** Folders whose card is "out". */
+    private val out = java.util.concurrent.CopyOnWriteArraySet<String>()
+
+    private val access = object : StorageAccess {
+        override fun hasAccess(context: Context) = true
+        override fun accessIntent(context: Context) = null
+        override fun createWatcher(onChange: (String) -> Unit) = object : LibraryWatcher {
+            override fun watch(dirsByPlatform: Map<String, List<File>>) {}
+            override fun stop() {}
+        }
+    }
+
+    @Before fun open() {
+        root.deleteRecursively()
+        db = Room.inMemoryDatabaseBuilder(app, LighthouseDatabase::class.java).build()
+    }
+
+    @After fun close() { db.close(); root.deleteRecursively() }
+
+    private fun file(path: String, modified: Long = OLD) =
+        File(root, path).apply { parentFile!!.mkdirs(); writeText("x"); setLastModified(modified) }
+
+    private fun repo(online: suspend () -> Unit = {}, onError: (Throwable) -> Unit = {}) =
+        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out })
+
+    private suspend fun roms() = dao.allGames().filter { it.kind == GameKind.ROM }
+    private suspend fun LibraryRepository.shelves() = games.first().filter { it.kind == GameKind.ROM }.map { File(it.locator).name }
+    private suspend fun until(condition: suspend () -> Boolean) = withTimeout(20_000) { while (!condition()) delay(25) }
+
+    @Test fun aCardThatIsOutKeepsItsGamesDatesAndFavourites() = runBlocking {
+        val card = file("card/ps2/Okami.iso").parentFile!!
+        file("internal/gba/Tetris.gba")
+        val repo = repo()
+        repo.addFolder(card.path, "ps2")
+        until { roms().size == 1 }
+        repo.addFolder(File(root, "internal/gba").path, "gba")
+        until { roms().size == 2 }
+        val before = roms().single { it.platformId == "ps2" }
+        dao.addFavourite(FavouriteEntity(before.key, 1))
+
+        val away = File(root, "away").also { card.renameTo(it) }
+        out += card.path
+        repo.refreshAll()
+        until { repo.shelves() == listOf("Tetris.gba") } // can't be played, so not shown
+        assertTrue(before in roms())
+
+        away.renameTo(card)
+        out.clear()
+        repo.refreshAll()
+        until { repo.shelves().size == 2 }
+        assertEquals(before, roms().single { it.platformId == "ps2" }) // same row, same date: not "recently added"
+        assertEquals(listOf(before.key), dao.favourites().map { it.gameKey })
+    }
+
+    @Test fun aDeletedFolderStillEmptiesItsShelf() = runBlocking {
+        val folder = file("ps2/Okami.iso").parentFile!!
+        val repo = repo()
+        repo.addFolder(folder.path, "ps2")
+        until { roms().size == 1 }
+        folder.deleteRecursively()
+        repo.refreshAll()
+        until { roms().isEmpty() }
+    }
+
+    @Test fun dataFollowsAMovedFileAndAPlaylist() = runBlocking {
+        val a = file("a/ps1/Okami.chd")
+        val disc = file("a/ps1/Final Fantasy VII (Disc 1).chd")
+        val repo = repo()
+        repo.addFolder(File(root, "a").path, "ps1")
+        until { roms().size == 2 }
+        roms().forEach { dao.addFavourite(FavouriteEntity(it.key, 1)) }
+        val dates = roms().associate { it.sortTitle to it.addedAt }
+
+        val moved = File(root, "a/ps1/rpg/Okami.chd").also { it.parentFile!!.mkdirs(); a.renameTo(it) }
+        val playlist = file("a/ps1/Final Fantasy VII.m3u").apply { writeText(disc.name) }
+        repo.refreshAll()
+        until { dao.favourites().map { it.gameKey }.toSet() == setOf("ps1|${moved.path}", "ps1|${playlist.path}") }
+        assertEquals(dates, roms().associate { it.sortTitle to it.addedAt })
+    }
+
+    @Test fun aGameAddedAfterARestoreGetsItsData() = runBlocking {
+        dao.addFavourite(FavouriteEntity("ps2|/storage/1234-ABCD/Games/PS2/Okami (USA).iso", 1)) // from the backup
+        val game = file("ps2/Okami (USA).iso")
+        repo().addFolder(game.parent!!, "ps2")
+        until { dao.favourites().map { it.gameKey } == listOf("ps2|${game.path}") }
+    }
+
+    @Test fun addingAFolderDoesNotWaitForDownloads() = runBlocking {
+        val downloading = CompletableDeferred<Unit>()
+        val never = CompletableDeferred<Unit>()
+        val repo = repo(online = { downloading.complete(Unit); never.await() })
+        repo.refreshAll()
+        withTimeout(20_000) { downloading.await() }
+        repo.addFolder(file("ps2/Okami.iso").parent!!, "ps2")
+        withTimeout(5_000) { while (roms().isEmpty()) delay(25) }
+        never.complete(Unit)
+        Unit
+    }
+
+    @Test fun aDatabaseErrorIsReportedNotACrash() = runBlocking {
+        val failed = CompletableDeferred<Throwable>()
+        val repo = repo(onError = { failed.complete(it) })
+        db.openHelper.writableDatabase.execSQL("DROP TABLE favourites")
+        assertFalse(failed.isCompleted)
+        repo.toggleFavourite("ps2|x")
+        withTimeout(10_000) { failed.await() }
+        Unit
+    }
+
+    private companion object { const val OLD = 1_000_000_000_000L }
+}

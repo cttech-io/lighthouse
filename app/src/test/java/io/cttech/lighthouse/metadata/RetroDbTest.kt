@@ -46,6 +46,10 @@ class RetroDbTest {
         assertEquals(1, records(db { map(1).str("name").str("Only") }).size)
     }
 
+    @Test(expected = IOException::class) fun aFileCutShortInsideAGameFails() {
+        records(db { map(1).str("name").str("Whole"); map(2).str("name").str("Half") })
+    }
+
     @Test(expected = IOException::class) fun rejectsOtherFiles() {
         RetroDb.read("<html>not a database</html>".toByteArray().inputStream()) {}
     }
