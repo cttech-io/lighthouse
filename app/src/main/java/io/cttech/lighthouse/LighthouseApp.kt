@@ -36,7 +36,7 @@ class LighthouseApp : Application() {
             if (settings.setupDone) covers.checkNewGames() // setup has its own covers step
             if (settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic) fetchAllGameInfo()
         }, otherGameData = object : OtherGameData {
-            override suspend fun keys() = settings.gameEmulators.keys + settings.gameOverrides.keys + settings.lastDiscs.keys + gameInfo.gameKeys()
+            override suspend fun keys() = settings.gameEmulators.keys + settings.gameOverrides.keys + settings.lastDiscs.keys + settings.gameTitles.keys + gameInfo.gameKeys()
             override suspend fun move(moves: Map<String, String>) { settings.moveGames(moves); gameInfo.moveKeys(moves) }
         }, onError = ::sayLibraryFailed)
     }

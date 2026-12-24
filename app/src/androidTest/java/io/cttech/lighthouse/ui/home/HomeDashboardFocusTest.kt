@@ -39,7 +39,7 @@ class HomeDashboardFocusTest {
     // Taller than the screen, and each row longer than the screen is wide.
     private val rows = listOf(row("favourites", 3, hero = true), row("recent", 40), row("extra", 40), row("platforms", 40))
 
-    private val actions = CardActions(Color.Gray, emptySet(), {}, {}, {}, {})
+    private val actions = CardActions(Color.Gray, emptySet(), { _, _ -> }, {}, {}, {})
     private val focusedKeys = mutableListOf<String>()
 
     @org.junit.Before

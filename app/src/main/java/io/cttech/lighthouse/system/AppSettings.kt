@@ -407,6 +407,21 @@ class AppSettings(context: Context) {
         changed()
     }
 
+    /** Game key -> the name the user gave the game, shown instead of the one from its file. */
+    var gameTitles = readMap(KEY_GAME_TITLES)
+        private set
+
+    /** What [game] should be called now, whether or not the library has caught up. */
+    fun titleOf(game: io.cttech.lighthouse.model.Game): String = gameTitles[game.key] ?: game.lookupTitle
+
+    /** Null or blank: back to the game's own name. */
+    fun renameGame(key: String, title: String?) {
+        val name = title?.replace('\n', ' ')?.trim()?.take(MAX_TITLE).orEmpty()
+        gameTitles = if (name.isEmpty()) gameTitles - key else gameTitles + (key to name)
+        writeMap(KEY_GAME_TITLES, gameTitles)
+        changed()
+    }
+
     /** Game key -> file name of the disc last played, for games with several and no playlist. */
     var lastDiscs = readMap(KEY_LAST_DISC)
         private set
@@ -421,6 +436,7 @@ class AppSettings(context: Context) {
         fun <V> Map<String, V>.moved(): Map<String, V>? =
             if (keys.none { it in moves }) null else filterKeys { it in moves }.mapKeys { moves.getValue(it.key) } + filterKeys { it !in moves }
         gameEmulators.moved()?.let { gameEmulators = it; writeMap(KEY_GAME_EMULATORS, it) }
+        gameTitles.moved()?.let { gameTitles = it; writeMap(KEY_GAME_TITLES, it); changed() }
         lastDiscs.moved()?.let { lastDiscs = it; writeMap(KEY_LAST_DISC, it) }
         gameOverrides.moved()?.let { m -> gameOverrides = m; writeMap(KEY_GAME_OVERRIDES, m.mapValues { if (it.value) "1" else "0" }) }
     }
@@ -534,6 +550,8 @@ class AppSettings(context: Context) {
         const val KEY_TAB_LABELS = "tab_labels"
         const val KEY_EMULATORS = "emulator_choice"
         const val KEY_GAME_EMULATORS = "game_emulator_choice"
+        const val KEY_GAME_TITLES = "game_titles"
+        private const val MAX_TITLE = 120
         const val KEY_LAST_DISC = "last_disc"
         const val KEY_GAME_OVERRIDES = "game_overrides"
         const val KEY_WIFI_NAME = "wifi_name_source"
@@ -559,7 +577,7 @@ class AppSettings(context: Context) {
         private val SETS = setOf(KEY_HIDDEN_TABS, KEY_HOME_HIDDEN)
         private val STRINGS = setOf(
             KEY_HAPTIC_STRENGTH, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
-            KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
+            KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_GAME_TITLES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
             KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_ORDER,
         )
 
@@ -574,7 +592,7 @@ class AppSettings(context: Context) {
         }
 
         /** JSON maps keyed by game: moved onto the restoring device's games. */
-        val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC)
+        val GAME_KEYED = setOf(KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_GAME_TITLES)
     }
 }
 

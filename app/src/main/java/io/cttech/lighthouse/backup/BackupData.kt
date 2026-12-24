@@ -29,6 +29,8 @@ data class BackupData(
     val folders: List<Folder>,
     /** "Search by name" entries: game key -> the name the user typed. */
     val typedNames: Map<String, String>,
+    /** Descriptions the user wrote: game key -> text; null in backups from before 0.5.0. */
+    val descriptions: Map<String, String>? = null,
 ) {
     data class Favourite(val game: String, val addedAt: Long)
     data class Play(val game: String, val lastPlayedAt: Long, val launchCount: Int)
@@ -50,6 +52,7 @@ data class BackupData(
         hidden.forEach { add(it.game) }
         collections.forEach { c -> c.items.forEach { add(it.game) } }
         addAll(typedNames.keys)
+        addAll(descriptions.orEmpty().keys)
     }
 
     fun toJson(): JSONObject = JSONObject()
@@ -76,6 +79,7 @@ data class BackupData(
             JSONObject().put("platform", it.platformId).put("path", it.path).put("autoDetected", it.autoDetected).put("ignored", it.ignored)
         }))
         .put("typedNames", JSONObject(typedNames))
+        .putOpt("descriptions", descriptions?.let { JSONObject(it) })
 
     /** A line for the restore list: "12 favourites · 3 collections · 40 h played". */
     fun summary(): String {
@@ -112,6 +116,7 @@ data class BackupData(
             },
             folders = o.objects("folders").map { Folder(it.getString("platform"), it.getString("path"), it.optBoolean("autoDetected"), it.optBoolean("ignored")) },
             typedNames = o.optJSONObject("typedNames")?.let { n -> n.keys().asSequence().associateWith { n.getString(it) } }.orEmpty(),
+            descriptions = o.optJSONObject("descriptions")?.let { n -> n.keys().asSequence().associateWith { n.getString(it) } },
         )
 
         /** Typed, so an Int comes back an Int and not a Long (SharedPreferences cares). */

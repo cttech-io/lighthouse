@@ -6,6 +6,8 @@ package io.cttech.lighthouse.library
  */
 object TitleCleaner {
     private val tagGroups = Regex("""\s*[(\[{][^)\]}]*[)\]}]""")
+    /** "Pokemon - Silver Version (UE) [C][!] 1": a second download's number, after the tags. A sequel's comes before them. */
+    private val copyNumber = Regex("""(?<=[)\]}])\s+\d$""")
     private val trailingArticle = Regex("""^(.+?), (The|A|An)\b(.*)$""", RegexOption.IGNORE_CASE)
     private val spaces = Regex("""\s+""")
     private val dashForColon = Regex("""(?<=[\p{L}\p{N}])- """)
@@ -14,6 +16,7 @@ object TitleCleaner {
         var t = fileName.substringBeforeLast('.', fileName)
         t = t.replace("_ ", ": ")            // file systems can't store ':' -> "Halo_ The Master Chief"
         t = t.replace(dashForColon, ": ")     // ...or Peanuts Native's "Metroid- Samus Returns" (not " - ", handled below)
+        t = t.trimEnd().replace(copyNumber, "")
         t = t.replace(tagGroups, "")          // (USA) (v3.00) [!] [01007EF00011E800]
         t = t.replace('™', ' ').replace('®', ' ')
         t = t.replace(spaces, " ").trim()

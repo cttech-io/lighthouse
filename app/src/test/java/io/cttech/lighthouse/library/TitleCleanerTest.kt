@@ -22,6 +22,14 @@ class TitleCleanerTest {
 
     @Test fun trademarkStripped() = check("Life is Strange™.steam", "Life is Strange")
 
+    @Test fun copyNumberAfterTheTags() = check("Pokemon - Silver Version (UE) [C][!] 1.zip", "Pokemon: Silver Version")
+
+    @Test fun sequelNumbersStay() {
+        check("Tekken 3 (USA).chd", "Tekken 3")
+        check("Tekken 3.chd", "Tekken 3")
+        check("Gran Turismo (USA) 2000.chd", "Gran Turismo 2000")
+    }
+
     @Test fun plainName() = check("The Legend of Zelda Breath of the Wild.xci", "The Legend of Zelda Breath of the Wild")
 
     @Test fun hackWithParens() = check("Pokemon Ultra Violet (1.22) LSA (Fire Red Hack).gba", "Pokemon Ultra Violet LSA")

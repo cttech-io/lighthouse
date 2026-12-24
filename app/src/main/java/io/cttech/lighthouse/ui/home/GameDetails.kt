@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -110,6 +111,13 @@ internal fun GameDetailsPage(
         pickerWasOpen = false
         repeat(30) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { openedBy.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
     }
+    // A button can go away while it's focused (Get game info, once pressed): without this the D-pad had nowhere to start from.
+    var pageFocused by remember { mutableStateOf(true) }
+    LaunchedEffect(pageFocused, active) {
+        if (pageFocused || !active) return@LaunchedEffect
+        repeat(3) { androidx.compose.runtime.withFrameNanos { } } // focus on its way from one button to another
+        repeat(30) { if (runCatching { play.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; androidx.compose.runtime.withFrameNanos { } }
+    }
     fun changeCover() { openedBy = cover; onChangeCover() }
     val scope = rememberCoroutineScope()
     var info by remember(game.key) { mutableStateOf<InfoState>(InfoState.Loading) }
@@ -121,13 +129,18 @@ internal fun GameDetailsPage(
     var canTopUp by remember(game.key) { mutableStateOf(false) }
     var renaming by remember(game.key) { mutableStateOf(false) }
     var typedName by remember(game.key) { mutableStateOf("") }
+    /** The user's own description of the game, and whether it's being written. */
+    var own by remember(game.key) { mutableStateOf<String?>(null) }
+    var describing by remember(game.key) { mutableStateOf(false) }
+    val describe = remember { FocusRequester() }
     suspend fun load() {
+        own = vm.ownDescription(game)
         needsDatabase = vm.gameInfoNeedsDatabase(game)
         canTopUp = vm.gameInfoCanTopUp(game)
         typedName = vm.gameInfoTypedName(game) ?: game.title
         info = when {
             !vm.gameInfoReady(game) -> InfoState.NotDownloaded
-            else -> vm.findGameInfo(game)?.let { InfoState.Found(it) } ?: InfoState.NotFound
+            else -> vm.findGameInfo(game)?.takeIf { it.source != GameInfo.SOURCE_OWN }?.let { InfoState.Found(it) } ?: InfoState.NotFound
         }
     }
     suspend fun fetch() {
@@ -149,14 +162,24 @@ internal fun GameDetailsPage(
         }
     }
     fun download() { scope.launch { fetch() } }
+    /** Closes the description editor, back to the button that opened it (or Play, if that's gone). */
+    suspend fun endDescribing() {
+        describing = false
+        repeat(10) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { describe.requestFocus() }.getOrDefault(false)) return }
+        runCatching { play.requestFocus() }
+    }
+    /** B: a text being typed is cancelled first, then the page closes. */
+    fun back() { if (describing) scope.launch { endDescribing() } else onClose() }
+    androidx.activity.compose.BackHandler(enabled = describing) { back() }
 
-    if (active) ProvideHints(listOf("B" to "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to if (coverFocused) "Change cover" else "Select")) { b ->
-        when (b) { "B" -> onClose(); "X" -> onToggleFavourite(); "A" -> if (coverFocused) changeCover() }
+    if (active) ProvideHints(listOf("B" to if (describing) "Cancel" else "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to if (coverFocused) "Change cover" else "Select")) { b ->
+        when (b) { "B" -> back(); "X" -> onToggleFavourite(); "A" -> if (coverFocused) changeCover() }
     }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .then(if (active) Modifier.trapFocus() else Modifier)
+            .onFocusChanged { pageFocused = it.hasFocus }
             .background(Lh.colors.background)
             .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), endY = 600f))
             .clickable(indication = null, interactionSource = null) {} // taps don't reach the page behind
@@ -164,7 +187,7 @@ internal fun GameDetailsPage(
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
-                    Key.ButtonB, Key.Escape, Key.Back -> { onClose(); true }
+                    Key.ButtonB, Key.Escape, Key.Back -> { back(); true }
                     Key.ButtonX -> { onToggleFavourite(); true }
                     else -> false
                 }
@@ -199,7 +222,7 @@ internal fun GameDetailsPage(
             Column(Modifier.weight(1f).then(if (compact) Modifier.verticalScroll(pageScroll) else Modifier)) {
                 val found = (info as? InfoState.Found)?.info
                 Text(
-                    found?.let(::displayTitle) ?: game.title, color = Lh.colors.text,
+                    shownTitle(game, found), color = Lh.colors.text,
                     fontSize = if (compact) 20.sp else 28.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 24.sp else 32.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
                 )
@@ -221,14 +244,27 @@ internal fun GameDetailsPage(
                                 onClick = ::download,
                             )
                         InfoState.DownloadFailed -> PillButton("Try again", onClick = ::download)
-                        InfoState.NotFound -> PillButton("Search by name") { renaming = true }
+                        InfoState.NotFound -> PillButton("Search by name") { describing = false; renaming = true }
                         is InfoState.Found -> {
-                            if (canTopUp && !vm.gameInfoAutomatic) PillButton(if (found?.description == null) "Get description" else "Full description", onClick = ::download)
-                            PillButton("Wrong game?") { renaming = true }
+                            if (own == null && canTopUp && !vm.gameInfoAutomatic) PillButton(if (found?.description == null) "Get description" else "Full description", onClick = ::download)
+                            PillButton("Wrong game?") { describing = false; renaming = true }
                         }
                         else -> Unit
                     }
+                    // Offered where there's nothing better: ROM hacks and homebrew are in no database.
+                    val nothingFound = info == InfoState.NotFound || info == InfoState.DownloadFailed || (found != null && found.description == null && !canTopUp)
+                    if (own != null || nothingFound) {
+                        PillButton(if (own == null) "Add description" else "Edit description", Modifier.focusRequester(describe)) { renaming = false; describing = true }
+                    }
                 }
+                if (describing) DescriptionEditor(
+                    text = own,
+                    onSave = { text -> vm.setOwnDescription(game, text).also { saved ->
+                        // The page's scope: the editor's own ends when it closes.
+                        if (saved) { load(); scope.launch { endDescribing() } }
+                    } },
+                    onCancel = { scope.launch { endDescribing() } },
+                )
                 if (renaming) {
                     var name by remember { mutableStateOf(typedName) }
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -258,6 +294,14 @@ internal fun GameDetailsPage(
                         lastPlayed?.let { add("Last played" to date(it)) }
                     },
                 )
+                @Composable
+                fun DescriptionAndCredit(text: String?, source: String) {
+                    text?.let {
+                        if (compact) Description(it, Modifier, scroll = pageScroll, ownScroll = false)
+                        else Description(it, Modifier.weight(1f, fill = false))
+                    }
+                    Text(GameInfo.credit(source), color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                }
                 when (val s = info) {
                     InfoState.Loading -> Unit
                     InfoState.NotDownloaded -> Muted(
@@ -274,30 +318,16 @@ internal fun GameDetailsPage(
                         if (s.progress < 0) "Getting game info…" else "Downloading game info… ${(s.progress * 100).toInt()}%",
                     )
                     InfoState.DownloadFailed -> Muted("Couldn't get the game info. Check that Lighthouse is online.")
-                    InfoState.NotFound -> Muted(
+                    InfoState.NotFound -> if (own == null) Muted(
                         when (source) {
-                            InfoSource.Libretro -> "Not in the libretro database or on Wikipedia under this name. A No-Intro or Redump file name, or the game's full title, helps. Search by name to try it."
-                            InfoSource.Steam -> "Couldn't find this game on Steam or Wikipedia by its name. Search by name to try its full title."
-                            InfoSource.Wikipedia -> "Couldn't find this game on Wikipedia by its name."
+                            InfoSource.Libretro -> "Not in the libretro database or on Wikipedia under this name. A No-Intro or Redump file name, or the game's full title, helps. Search by name to try it, or add a description of your own."
+                            InfoSource.Steam -> "Couldn't find this game on Steam or Wikipedia by its name. Search by name to try its full title, or add a description of your own."
+                            InfoSource.Wikipedia -> "Couldn't find this game on Wikipedia by its name. Search by name to try its full title, or add a description of your own."
                         },
                     )
-                    is InfoState.Found -> {
-                        s.info.description?.let {
-                            if (compact) Description(it, Modifier, scroll = pageScroll, ownScroll = false)
-                            else Description(it, Modifier.weight(1f, fill = false))
-                        }
-                        Text(
-                            when (s.info.source) {
-                                GameInfo.SOURCE_STEAM -> "Game info: Steam store"
-                                GameInfo.SOURCE_WIKIPEDIA -> "Game info: Wikipedia (CC BY-SA 4.0) and Wikidata"
-                                GameInfo.SOURCE_LIBRETRO -> "Game info: libretro database (CC BY-SA 4.0)"
-                                "${GameInfo.SOURCE_STEAM},${GameInfo.SOURCE_WIKIPEDIA}" -> "Game info: Steam store, description from Wikipedia (CC BY-SA 4.0)"
-                                else -> "Game info: libretro database, description from Wikipedia (both CC BY-SA 4.0)"
-                            },
-                            color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
+                    is InfoState.Found -> DescriptionAndCredit(s.info.description, s.info.source)
                 }
+                if (info !is InfoState.Found) own?.let { DescriptionAndCredit(it, GameInfo.SOURCE_OWN) }
             }
         }
     }
@@ -320,6 +350,33 @@ internal fun Facts(facts: List<Pair<String, String>>, columns: Int = 2) {
                 }
             }
         }
+    }
+}
+
+/** Writing or pasting a description. [onSave] is false when it couldn't be saved; the text then stays. */
+@Composable
+private fun DescriptionEditor(text: String?, onSave: suspend (String) -> Boolean, onCancel: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf(text.orEmpty()) }
+    var failed by remember { mutableStateOf(false) }
+    val save = remember { FocusRequester() }
+    fun save(new: String) { scope.launch { failed = !onSave(new) } }
+    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        io.cttech.lighthouse.ui.components.ControllerTextField(
+            value = draft,
+            onValueChange = { draft = it.take(io.cttech.lighthouse.metadata.GameInfoStore.MAX_OWN_DESCRIPTION) },
+            placeholder = "Type or paste a description",
+            editRequest = 1,
+            multiLine = true,
+            // Straight down, the nearest is Cancel, which would throw the text away.
+            modifier = Modifier.focusProperties { down = save },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Save", Modifier.focusRequester(save)) { save(draft) }
+            PillButton("Cancel", onClick = onCancel)
+            if (text != null) PillButton("Remove") { save("") }
+        }
+        if (failed) Text("Couldn't save it. The storage may be full.", color = Lh.colors.textMuted, fontSize = 14.sp)
     }
 }
 
@@ -370,9 +427,12 @@ internal fun released(info: GameInfo): String? {
 internal fun date(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
+/** The heading for a game: the name the user gave it, else its proper name from [info], else the one from its file. */
+internal fun shownTitle(game: Game, info: GameInfo?): String = if (game.originalTitle != null) game.title else info?.let(::displayTitle) ?: game.title
+
 /** The game's proper name from wherever its info came from: "The Legend of Zelda: Breath of the Wild", not the file's. */
 internal fun displayTitle(info: GameInfo): String = when (info.source.substringBefore(',')) {
-    GameInfo.SOURCE_STEAM -> info.name
+    GameInfo.SOURCE_STEAM, GameInfo.SOURCE_OWN -> info.name
     GameInfo.SOURCE_WIKIPEDIA -> info.name.replace(Regex("""\s*\([^)]*\)\s*$"""), "")
     else -> io.cttech.lighthouse.library.TitleCleaner.clean("${info.name}.x")
 }

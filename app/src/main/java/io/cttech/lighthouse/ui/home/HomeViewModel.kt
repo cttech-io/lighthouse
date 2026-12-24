@@ -124,6 +124,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** [last]: the disc played last time, which the pop-up opens on. */
     data class DiscChoice(val game: Game, val discs: List<Disc>, val last: Disc?)
 
+    private val _renameFor = MutableStateFlow<Game?>(null)
+    /** Game being given another name (from its game menu). */
+    val renameFor: StateFlow<Game?> = _renameFor
+    fun openRename(game: Game) { _optionsFor.value = null; _renameFor.value = game }
+    fun closeRename() { _renameFor.value = null }
+    /** Null: its own name again. */
+    fun rename(game: Game, title: String?) { settings.renameGame(game.key, title?.takeIf { it.trim() != game.lookupTitle }) }
+
     private val _discsFor = MutableStateFlow<DiscChoice?>(null)
     /** A game with several discs and no playlist is about to start: which disc? */
     val discsFor: StateFlow<DiscChoice?> = _discsFor
@@ -249,6 +257,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun gameInfoNeedsDatabase(game: Game) = gameInfo.needsDatabase(game)
     suspend fun gameInfoCanTopUp(game: Game) = gameInfo.canTopUp(game)
     suspend fun gameInfoTypedName(game: Game) = gameInfo.typedName(game)
+    suspend fun ownDescription(game: Game) = gameInfo.ownDescription(game)
+    suspend fun setOwnDescription(game: Game, text: String) = gameInfo.setOwnDescription(game, text)
     suspend fun lookUpGameAs(game: Game, name: String) = gameInfo.lookUpAs(game, name)
     suspend fun findGameInfo(game: Game) = gameInfo.find(game)
     suspend fun fetchGameInfo(game: Game, onProgress: (Float) -> Unit) = gameInfo.fetch(game, onProgress)
@@ -465,8 +475,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val hiddenTabs = settings.hiddenTabs
         // Hidden items, and everything on a hidden platform, stay out of the shelves (the app drawer still has apps).
         val games = allGames.filter { it.key !in hiddenKeys && it.platformId !in hiddenTabs }
-        val hiddenUi = allGames.filter { it.key in hiddenKeys }.map { it.toUi(settings.gameOverrides, ::shortcutSource) }
-        val ui = games.map { it.toUi(settings.gameOverrides, ::shortcutSource).copy(coverPath = covers[it.key], offline = it.key in offline) }
+        val titles = settings.gameTitles
+        val hiddenUi = allGames.filter { it.key in hiddenKeys }.map { it.toUi(settings.gameOverrides, ::shortcutSource).named(titles) }
+        val ui = games.map { it.toUi(settings.gameOverrides, ::shortcutSource).copy(coverPath = covers[it.key], offline = it.key in offline).named(titles) }
+            // The database sorts by the games' own names; renamed ones go where their new name belongs.
+            .let { list ->
+                if (list.none { it.originalTitle != null }) return@let list
+                val sortTitles = games.associate { it.key to it.sortTitle }
+                list.sortedBy { if (it.originalTitle != null) io.cttech.lighthouse.library.TitleCleaner.sortKey(it.title) else sortTitles.getValue(it.key) }
+            }
         val byPlatform = ui.groupBy { it.platformId }
         val byKey = ui.associateBy { it.key }
         val platformTabs = orderedPlatforms(settings)
@@ -614,8 +631,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Y on a platform tab: Carousel → Grid → List → Carousel. */
     fun toggleLayout() = settings.updateLayout(nextLayout(settings.layout))
 
-    fun onFocused(tab: HomeTab, index: Int) {
-        val game = state.value.gamesFor(tab).getOrNull(index) ?: return
+    /** [game] comes from the shelf: looked up by [index], a library that has just changed would name another one. */
+    fun onFocused(tab: HomeTab, index: Int, game: Game) {
         rememberFocus(tab, FocusMemory(game.key, index))
     }
 

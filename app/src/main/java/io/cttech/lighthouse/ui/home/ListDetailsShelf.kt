@@ -85,6 +85,7 @@ internal fun ListDetailsShelf(
     val requester = remember { FocusRequester() }
     var focused by remember { mutableIntStateOf(initialFocus) }
     val current = games.getOrNull(focused) ?: games.first()
+    FollowMovedGame(games, initialFocus, { focused }) { focused = it; listState.scrollToItem((it - 3).coerceAtLeast(0)) }
     val lastPlayed by vm.lastPlayedAt.collectAsStateWithLifecycle()
     // Game info from the session's shared memory (HomeViewModel.gameInfos): usually already read when Lighthouse
     // started, so the pane fills at once. Anything missing is read in the background, the focused game first.
@@ -109,7 +110,7 @@ internal fun ListDetailsShelf(
                     isFavourite = game.key in actions.favourites,
                     accent = actions.accent,
                     modifier = if (i == initialFocus) Modifier.focusRequester(requester) else Modifier,
-                    onFocused = { focused = i; actions.onFocused(i) },
+                    onFocused = { focused = i; actions.onFocused(i, game) },
                     onLaunch = { actions.onLaunch(game) },
                     onToggleFavourite = { actions.onToggleFavourite(game) },
                     onOptions = { actions.onOptions(game) },
@@ -233,7 +234,7 @@ private fun DetailsPane(
                 Spacer(Modifier.width(if (compact) 10.dp else 20.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        shown?.let(::displayTitle) ?: game.title,
+                        shownTitle(game, shown),
                         color = Lh.colors.text, fontSize = if (compact) 16.sp else 24.sp, fontWeight = FontWeight.Bold,
                         lineHeight = if (compact) 20.sp else 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )

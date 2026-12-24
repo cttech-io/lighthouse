@@ -32,11 +32,14 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,9 +65,15 @@ fun ControllerTextField(
     onSubmit: () -> Unit = {},
     /** Raise it to start editing (and show the keyboard) without an A press; 0 leaves that to the user. */
     editRequest: Int = 0,
+    /** Several lines: Enter starts a new one, and B ends editing. */
+    multiLine: Boolean = false,
 ) {
     var editing by remember { mutableStateOf(false) }
     var boxFocused by remember { mutableStateOf(false) }
+    // Holds the cursor: at the end of what's there when editing starts, not in front of it.
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // The caller's text wins (cut to length, cleared after use); the cursor stays where it can.
+    val text = if (typed.text == value) typed else typed.copy(text = value, selection = TextRange(typed.selection.end.coerceAtMost(value.length)), composition = null)
     val box = remember { FocusRequester() }
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -93,16 +102,19 @@ fun ControllerTextField(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
+            value = text,
+            onValueChange = { typed = it; if (it.text != value) onValueChange(it.text) },
+            singleLine = !multiLine,
+            minLines = if (multiLine) 3 else 1,
+            maxLines = if (multiLine) 5 else 1,
             readOnly = !editing,
             textStyle = TextStyle(color = Lh.colors.text, fontSize = 16.sp, fontFamily = if (monospace) FontFamily.Monospace else androidx.compose.material3.LocalTextStyle.current.fontFamily),
             cursorBrush = SolidColor(if (editing) Lh.colors.text else Color.Transparent),
             visualTransformation = if (secret && !editing) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
-                imeAction = imeAction,
+                imeAction = if (multiLine) ImeAction.Default else imeAction,
+                capitalization = if (multiLine) KeyboardCapitalization.Sentences else KeyboardCapitalization.Unspecified,
                 autoCorrectEnabled = !secret,
             ),
             keyboardActions = KeyboardActions(onAny = { onSubmit(); stopEditing() }),
@@ -131,6 +143,7 @@ fun ControllerTextField(
 
     LaunchedEffect(editing) {
         if (editing) {
+            typed = TextFieldValue(value, TextRange(value.length))
             withFrameNanos { } // let canFocus = true take effect first
             runCatching { field.requestFocus() }
             keyboard?.show()

@@ -18,7 +18,15 @@ data class Game(
     val isGame: Boolean = true,
     /** Its SD card is out: shown greyed out, and can't be played until the card is back. */
     val offline: Boolean = false,
-)
+    /** The name Lighthouse found, when [title] is one the user gave it. */
+    val originalTitle: String? = null,
+) {
+    /** The name to look the game up by: a nickname of the user's wouldn't be found. */
+    val lookupTitle: String get() = originalTitle ?: title
+
+    /** With the user's own name for it, if [titles] (game key -> name) has one. */
+    fun named(titles: Map<String, String>): Game = titles[key]?.let { copy(title = it, originalTitle = lookupTitle) } ?: this
+}
 
 /** A home tab: either a real platform or a virtual view such as Favourites. */
 sealed interface HomeTab {

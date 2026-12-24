@@ -58,6 +58,25 @@ class GameInfoStoreTest {
         assertEquals(emptyList<File>(), dir.listFiles().orEmpty().toList())
     }
 
+    @Test fun ownDescriptions() = runBlocking {
+        val hack = io.cttech.lighthouse.model.Game(key = "gba|/a/Rocket.gba", platformId = "gba", title = "Rocket Edition", path = "/a/Rocket.gba")
+        val moved = hack.copy(key = "gba|/b/Rocket.gba", path = "/b/Rocket.gba")
+        val text = "Play as a Rocket.\n\nA \\ tab\tand a second paragraph."
+        val store = GameInfoStore(context)
+        assertTrue(store.setOwnDescription(hack, "  $text\n"))
+        assertEquals(text, GameInfoStore(context).find(hack)!!.description) // read back from the file
+        assertEquals("Rocket Edition", store.find(hack)!!.name)
+        store.deleteAll()
+        assertEquals(text, store.ownDescription(hack)) // not something that was downloaded
+        store.moveKeys(mapOf(hack.key to moved.key))
+        assertEquals(null, store.ownDescription(hack))
+        assertEquals(text, GameInfoStore(context).ownDescription(moved))
+        store.restore(emptyMap(), emptyMap(), written = null) { it } // a backup from before 0.5.0
+        assertEquals(text, store.ownDescription(moved))
+        assertTrue(store.setOwnDescription(moved, " "))
+        assertEquals(null, GameInfoStore(context).find(moved))
+    }
+
     @Test fun answersFollowAMovedFile() = runBlocking {
         File(dir, "online.version").writeText("5")
         File(dir, "online.tsv").writeText("ps2|/a/Okami.iso\t\n") // looked up, not found
