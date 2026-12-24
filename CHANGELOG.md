@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-24)
 
 **Fixed**
 - **Taking out the SD card no longer resets its games.** They leave the shelves while the card is out (they couldn't be played) and come back exactly as they were, instead of all showing as recently added. Lighthouse now also notices by itself when a card is put in or taken out.
@@ -18,6 +18,10 @@
 
 **Testing**
 - Unit tests now run on every change, not only for releases, and there are new device tests for the library, game info and failed backups.
+
+**Known issues** (fixed in 0.5.0)
+- GameNative games installed on an SD card stay on the shelves when the card is out, because their shortcuts are on internal storage.
+- Games that share a Wikipedia article with their other version (Pokemon FireRed) get no description.
 
 ## 0.4.0 (2026-12-23)
 

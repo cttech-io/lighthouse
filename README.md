@@ -6,7 +6,7 @@ An open-source, controller-first game launcher for Android handhelds.
 
 Lighthouse puts your emulated games, Android games, PC games and streaming in one library. Each platform gets its own tab, switched with the shoulder buttons, and a console-style HOME page sits in front of them all. It's built to be driven entirely from a controller. It has **no analytics or tracking**, and needs **no root** (root unlocks a few optional extras).
 
-> **Status:** v0.4.0. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
+> **Status:** v0.4.1. Developed and used daily as the Home app on an AYN Odin 2 Portal, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
 
 ![HOME: favourites and continue playing](docs/screenshots/home.png)
 
