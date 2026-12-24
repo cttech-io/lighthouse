@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.5.0)
+## 0.5.0 (in testing)
 
 **New**
 - **Multi-disc games ask which disc to play** when they have no `.m3u` playlist. Before, only the first disc could be started. The list opens on the disc you played last. Games with a playlist still start straight away.
