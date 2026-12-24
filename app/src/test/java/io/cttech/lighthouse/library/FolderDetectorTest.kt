@@ -34,4 +34,21 @@ class FolderDetectorTest {
         val titles = RomScanner.scan(PlatformCatalog.byId("gamenative")!!, listOf(File(tmp.root, "GN"))).map { it.title }.sorted()
         assertEquals(listOf("Fallout 3", "Fortnite", "My Game", "Red Dead Redemption", "The Witcher"), titles)
     }
+
+    @Test fun droidDeckOtherStoresAreScanned() {
+        val stores = listOf("steam", "epic", "ea", "xbox", "gog", "rockstar", "itch", "ubisoft", "amazon", "battlenet", "gamejolt", "humble")
+        stores.forEach { touch("Games/DroidDeck/Game from $it.$it") }
+        touch("Games/DroidDeck/.droiddeck-sync.json")
+        touch("Games/DroidDeck/images/game-from-epic-icon.jpg")
+        val dir = FolderDetector.detect(listOf(tmp.root)).single { it.platformId == PlatformCatalog.DROIDDECK }.dir
+        val found = RomScanner.scan(PlatformCatalog.byId(PlatformCatalog.DROIDDECK)!!, listOf(dir)).map { File(it.path).extension }
+        assertEquals(stores.sorted(), found.sorted())
+    }
+
+    @Test fun shortcutsStartWithTheirStore() {
+        assertEquals("EPIC", PlatformCatalog.pcGameSource(PlatformCatalog.DROIDDECK, "epic"))
+        assertEquals("BATTLENET", PlatformCatalog.pcGameSource(PlatformCatalog.DROIDDECK, "BattleNet"))
+        assertEquals("STEAM", PlatformCatalog.pcGameSource(PlatformCatalog.DROIDDECK, "steam"))
+        assertEquals("CUSTOM_GAME", PlatformCatalog.pcGameSource(PlatformCatalog.GAMENATIVE, "pcgame"))
+    }
 }

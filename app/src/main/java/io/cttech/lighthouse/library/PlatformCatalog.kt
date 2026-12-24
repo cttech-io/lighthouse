@@ -26,6 +26,20 @@ object PlatformCatalog {
     /** GameNative export file extension -> the game_source its launch intent expects. */
     val GAMENATIVE_SOURCES = mapOf("steam" to "STEAM", "epic" to "EPIC", "gog" to "GOG", "amazon" to "AMAZON", "pcgame" to "CUSTOM_GAME")
 
+    /**
+     * DroidDeck's sync file extension -> the game_source its launch intent expects. One per store it installs from
+     * (its Store enum); Steam games and ones the user added are .steam.
+     */
+    val DROIDDECK_SOURCES = mapOf(
+        "steam" to "STEAM", "epic" to "EPIC", "ea" to "EA", "xbox" to "XBOX", "gog" to "GOG", "rockstar" to "ROCKSTAR",
+        "itch" to "ITCH", "ubisoft" to "UBISOFT", "amazon" to "AMAZON", "battlenet" to "BATTLENET", "gamejolt" to "GAMEJOLT",
+        "humble" to "HUMBLE",
+    )
+
+    /** The game_source to start a [platformId] shortcut file with [extension] with. */
+    fun pcGameSource(platformId: String, extension: String): String =
+        (if (platformId == DROIDDECK) DROIDDECK_SOURCES else GAMENATIVE_SOURCES)[extension.lowercase()] ?: "STEAM"
+
     val all: List<PlatformDef> = listOf(
         PlatformDef(ANDROID, "Android", Color(0xFF3DDC84)),
         PlatformDef(
@@ -144,7 +158,8 @@ object PlatformCatalog {
         ),
         PlatformDef(
             "droiddeck", "DroidDeck", Color(0xFF1A9FFF),
-            extensions = setOf("steam"),
+            // One file per installed game, written by DroidDeck's "Sync all game files to folder".
+            extensions = DROIDDECK_SOURCES.keys,
             folderNames = setOf("droiddeck"),
         ),
         PlatformDef(

@@ -159,9 +159,8 @@ class GameLauncher(
                 val id = file.readIdText()?.takeIf { it.isNotEmpty() && it.length <= 20 && it.all(Char::isDigit) && !it.startsWith("0") }
                     ?: return LaunchResult.Failed("${file.name} doesn't contain a game ID")
                 id.toIntOrNull()?.let { intent.putExtra("app_id", it) } ?: intent.putExtra("app_id", id)
-                // GameNative also writes .epic/.gog/.amazon/.pcgame files for its other stores.
-                val source = PlatformCatalog.GAMENATIVE_SOURCES[file.extension.lowercase()] ?: "STEAM"
-                intent.putExtra("game_source", source)
+                // Both apps also write .epic, .gog and so on for their other stores.
+                intent.putExtra("game_source", PlatformCatalog.pcGameSource(game.platformId, file.extension))
             }
         }
         profile.extras.forEach { (k, v) ->
