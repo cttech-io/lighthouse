@@ -37,16 +37,19 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGetOrFail(i
         // A plain title first, then "(video game)", then the rest ("(2018 video game)" is often a remake).
         candidates = candidates.sortedBy { if (!it.endsWith(")")) 0 else if (it.endsWith("(video game)")) 1 else 2 }
         val platformQid = PLATFORMS[platformId]
-        var fallback: Article? = null
-        var chosen: Article? = null
-        for (page in candidates.take(5)) {
-            val a = article(page) ?: continue
-            // Wikidata lists the game's platforms: an article for another platform's version is only a fallback.
-            val platforms = ids(a.claims, "P400")
-            if (platformQid == null || platforms.isEmpty() || platformQid in platforms) { chosen = a; break }
-            if (fallback == null) fallback = a
+        fun pick(pages: List<String>): Article? {
+            var fallback: Article? = null
+            for (page in pages.take(5)) {
+                val a = article(page) ?: continue
+                // Wikidata lists the game's platforms: an article for another platform's version is only a fallback.
+                val platforms = ids(a.claims, "P400")
+                if (platformQid == null || platforms.isEmpty() || platformQid in platforms) return a
+                if (fallback == null) fallback = a
+            }
+            return fallback
         }
-        build(chosen ?: fallback ?: return null, platformQid)
+        // Games released as a pair share an article ("Pokémon FireRed and LeafGreen"), which Wikipedia redirects each name to.
+        build(pick(candidates) ?: pick(redirects(want)) ?: return null, platformQid)
     }.getOrElse { if (it is LookupFailed) throw it else null }
 
     private fun build(found: Article, platformQid: String?): GameInfo? = runCatching {
@@ -91,6 +94,21 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGetOrFail(i
         return List(a.length()) { a.optJSONObject(it)?.optString("title").orEmpty() }.filter { it.isNotEmpty() }
     }
 
+    /** The articles Wikipedia itself opens for this name, as its editors set up, in the usual spellings. */
+    private fun redirects(name: String): List<String> {
+        val plain = name.replace(":", "")
+        val names = listOf(name, plain, plain.replace(VERSION, "")).flatMap { listOf(it, it.replace(POKEMON, "Pokémon")) }
+            .map { it.replace(SPACES, " ").trim() }.filter { it.isNotEmpty() && '|' !in it }.distinct()
+        val q = json("$API?action=query&redirects=1&format=json&titles=${enc(names.joinToString("|"))}")?.optJSONObject("query") ?: return emptyList()
+        val to = listOf("normalized", "redirects").flatMap { list ->
+            val a = q.optJSONArray(list)
+            List(a?.length() ?: 0) { a!!.optJSONObject(it) }.filterNotNull().map { it.optString("from") to it.optString("to") }
+        }.toMap()
+        val pages = q.optJSONObject("pages") ?: return emptyList()
+        val exist = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }.filterNot { it.has("missing") || it.has("invalid") }.map { it.optString("title") }.toSet()
+        return names.map { n -> generateSequence(n) { to[it] }.take(4).last() }.distinct().filter { it in exist }
+    }
+
     private fun labels(ids: List<String>): Map<String, String> {
         if (ids.isEmpty()) return emptyMap()
         val e = json("$WIKIDATA?action=wbgetentities&ids=${ids.joinToString("|")}&props=labels&languages=en|mul&format=json")
@@ -112,7 +130,11 @@ class Wikipedia(private val get: (url: String) -> ByteArray? = { httpGetOrFail(i
         private const val WIKIDATA = "https://www.wikidata.org/w/api.php"
         private const val VIDEO_GAME = "Q7889"
         // A video game, or an expansion (Wikidata files e.g. Monster Hunter Freedom Unite as one).
-        private val GAME_TYPES = setOf(VIDEO_GAME, "Q209163")
+        // Also games released as a pair (Pokémon's, their remakes, others), compilations, ROM hacks and mods.
+        private val GAME_TYPES = setOf(VIDEO_GAME, "Q209163", "Q116774927", "Q116774997", "Q116809654", "Q16070115", "Q64139617", "Q865493")
+        private val VERSION = Regex("""\s+version\b""", RegexOption.IGNORE_CASE)
+        private val POKEMON = Regex("""\bpokemon\b""", RegexOption.IGNORE_CASE)
+        private val SPACES = Regex("""\s+""")
         private val EDITION = Regex("""[\s:\-–]*\b(deluxe|remastered|remaster|hd|definitive edition|complete edition|game of the year edition|goty edition|goty|director'?s cut|enhanced edition|special edition|anniversary edition)\s*$""", RegexOption.IGNORE_CASE)
         private const val SINGLE = "Q208850"
         private val MULTI = setOf("Q6895044", "Q1758804", "Q1135633") // multiplayer, co-op, split screen

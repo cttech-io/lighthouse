@@ -45,6 +45,7 @@ class LibraryRepositoryTest {
     }
 
     @Before fun open() {
+        app.getSharedPreferences("pc_installs", Context.MODE_PRIVATE).edit().clear().commit()
         root.deleteRecursively()
         db = Room.inMemoryDatabaseBuilder(app, LighthouseDatabase::class.java).build()
     }
@@ -54,8 +55,10 @@ class LibraryRepositoryTest {
     private fun file(path: String, modified: Long = OLD) =
         File(root, path).apply { parentFile!!.mkdirs(); writeText("x"); setLastModified(modified) }
 
+    private var mounted = emptyList<File>()
+
     private fun repo(online: suspend () -> Unit = {}, onError: (Throwable) -> Unit = {}) =
-        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out }, roots = { emptyList() })
+        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out }, roots = { mounted })
 
     private suspend fun roms() = dao.allGames().filter { it.kind == GameKind.ROM }
     private suspend fun LibraryRepository.shelves() = games.first().filter { it.kind == GameKind.ROM }.map { File(it.locator).name }
@@ -85,6 +88,33 @@ class LibraryRepositoryTest {
         until { repo.library.first().offline.isEmpty() }
         assertEquals(before, roms().single { it.platformId == "ps2" }) // same row, same date: not "recently added"
         assertEquals(listOf(before.key), dao.favourites().map { it.gameKey })
+    }
+
+    @Test fun gameNativeGamesOnACardThatIsOutAreOffline() = runBlocking {
+        val shortcuts = file("internal/GameNative/Stray.steam").apply { writeText("1332010") }.parentFile!!
+        file("internal/GameNative/Portal.steam").writeText("400") // installed where Lighthouse can't see it
+        val internal = File(root, "internal")
+        val card = File(root, "card")
+        file("card/GameNative/Steam/steamapps/appmanifest_1332010.acf").writeText("\"installdir\" \"Stray\"")
+        file("card/GameNative/Steam/steamapps/common/Stray/Stray.exe")
+        mounted = listOf(internal, card)
+        val repo = repo()
+        repo.addFolder(shortcuts.path, "gamenative")
+        until { roms().size == 2 }
+        until { app.getSharedPreferences("pc_installs", Context.MODE_PRIVATE).all.size == 1 }
+        assertTrue(repo.library.first().offline.isEmpty())
+
+        val stray = roms().single { it.title == "Stray" }.key
+        mounted = listOf(internal)
+        val restarted = repo() // before any scan
+        until { restarted.library.first().offline == setOf(stray) }
+        repo.refreshAll()
+        until { repo.library.first().offline == setOf(stray) }
+        assertEquals(2, repo.shelves().size)
+
+        mounted = listOf(internal, card)
+        repo.refreshAll()
+        until { repo.library.first().offline.isEmpty() }
     }
 
     @Test fun aStartWithoutTheCardKnowsBeforeTheFirstScan() = runBlocking {

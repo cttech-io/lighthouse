@@ -59,7 +59,7 @@ class GameInfoStoreTest {
     }
 
     @Test fun answersFollowAMovedFile() = runBlocking {
-        File(dir, "online.version").writeText("4")
+        File(dir, "online.version").writeText("5")
         File(dir, "online.tsv").writeText("ps2|/a/Okami.iso\t\n") // looked up, not found
         val store = GameInfoStore(context)
         store.moveKeys(mapOf("ps2|/a/Okami.iso" to "ps2|/b/Okami.iso"))
@@ -71,6 +71,6 @@ class GameInfoStoreTest {
         File(dir, "online.version").writeText("3") // 0.4.0 also saved failed lookups as not found
         File(dir, "online.tsv").writeText("ps2|/a/Okami.iso\t\n")
         assertTrue(GameInfoStore(context).gameKeys().isEmpty())
-        assertEquals("4", File(dir, "online.version").readText())
+        assertEquals("5", File(dir, "online.version").readText())
     }
 }

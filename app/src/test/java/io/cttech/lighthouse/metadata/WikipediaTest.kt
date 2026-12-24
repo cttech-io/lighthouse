@@ -49,6 +49,26 @@ class WikipediaTest {
         assertEquals("Grand Theft Auto: San Andreas is a 2004 action-adventure game.", info.description)
     }
 
+    /** Wikipedia's answers for FireRed (Dec 2026): the search finds the pair's article, whose name isn't the game's. */
+    private fun fireRed(type: String) = Wikipedia { url ->
+        when {
+            url.contains("list=search") -> """{"query":{"search":[{"title":"Pokémon FireRed and LeafGreen"},{"title":"Pokémon Emerald"}]}}"""
+            url.contains("redirects=1") -> """{"query":{"redirects":[{"from":"Pokémon FireRed","to":"Pokémon FireRed and LeafGreen"},
+                {"from":"Pokemon FireRed Version","to":"Pokémon FireRed and LeafGreen"}],
+                "pages":{"-1":{"title":"Pokemon: FireRed Version","missing":""},"5":{"title":"Pokémon FireRed and LeafGreen"}}}}"""
+            url.contains("summary/Pok%C3%A9mon_FireRed_and_LeafGreen") -> """{"wikibase_item":"Q609063","extract":"Two 2004 remakes."}"""
+            url.contains("props=claims") -> """{"entities":{"Q609063":{"claims":{"P31":[{"mainsnak":{"datavalue":{"value":{"id":"$type"}}}}]}}}}"""
+            url.contains("props=labels") -> """{"entities":{}}"""
+            else -> null
+        }?.toByteArray()
+    }
+
+    @Test fun aPairsSharedArticleIsFoundByItsRedirect() {
+        val info = fireRed("Q116774997").find("Pokemon: FireRed Version", "gba")!!
+        assertEquals("Two 2004 remakes.", info.description)
+        assertNull("a redirect to something that isn't a game", fireRed("Q123").find("Pokemon: FireRed Version", "gba"))
+    }
+
     @Test fun notAVideoGame() {
         val w = Wikipedia { url ->
             when {
