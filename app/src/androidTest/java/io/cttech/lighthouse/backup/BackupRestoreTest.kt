@@ -85,6 +85,8 @@ class BackupRestoreTest {
         java.util.zip.GZIPOutputStream(info.resolve("ps2.tsv.gz").outputStream()).bufferedWriter().use { it.write("GTA\tdetails\n") }
         info.resolve("online.tsv").writeText("$oldGta\tGrand Theft Auto: San Andreas\n")
 
+        info.resolve("descriptions.tsv").writeText("$oldGta\tMy own words\n")
+
         val file = backups.backUp()
         assertTrue(file.isFile)
         assertEquals(listOf(file.name), backups.list().map { it.file.name })
@@ -113,6 +115,8 @@ class BackupRestoreTest {
         // Game details come back without going online, attached to the game on the new card.
         assertEquals("GTA\tdetails", java.util.zip.GZIPInputStream(info.resolve("ps2.tsv.gz").inputStream()).bufferedReader().readText().trim())
         assertEquals("$newGta\tGrand Theft Auto: San Andreas", info.resolve("online.tsv").readText().trim())
+
+        assertEquals("$newGta\tMy own words", info.resolve("descriptions.tsv").readText().trim())
 
         // Settings are read again after the restart Lighthouse does after a restore.
         val after = AppSettings(context)

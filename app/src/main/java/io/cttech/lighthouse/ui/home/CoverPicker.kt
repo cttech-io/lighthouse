@@ -254,6 +254,7 @@ fun GameOptionsSheet(
     emulatorLabel: String?,
     onEmulator: () -> Unit,
     onToggleCountsAsGame: () -> Unit,
+    onRename: () -> Unit,
     onHide: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -294,6 +295,7 @@ fun GameOptionsSheet(
                 row, onClick = onCollections,
             )
             emulatorLabel?.let { PillButton(it, row, onClick = onEmulator) }
+            PillButton("Rename", row, onClick = onRename)
             // Apps only: ROMs are always games. Decides whether it appears in Continue playing.
             if (game.packageName != null) PillButton(if (game.isGame) "Counts as a game: yes" else "Counts as a game: no", row, onClick = onToggleCountsAsGame)
             Spacer(Modifier.height(4.dp))

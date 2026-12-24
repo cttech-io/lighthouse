@@ -90,7 +90,7 @@ class LibrarySettingsModel(
                 if (src.ignored) 0 else games.count { it.platformId == src.platformId && it.locator.startsWith(src.path + "/") })
         }
         val apps = games.filter { it.kind == GameKind.APP }.sortedBy { it.sortTitle }
-            .map { AppRow(it.toUi(settings.gameOverrides, shortcutSource), automatic = it.key !in settings.gameOverrides) }
+            .map { AppRow(it.toUi(settings.gameOverrides, shortcutSource).named(settings.gameTitles), automatic = it.key !in settings.gameOverrides) }
         LibraryInfo(platforms, folders, apps)
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LibraryInfo())
 

@@ -22,6 +22,7 @@ class BackupDataTest {
         collections = listOf(BackupData.Collection(3, "Co-op", 10, listOf(BackupData.Collection.Item(gta, 11)))),
         folders = listOf(BackupData.Folder("ps2", "/storage/1234-ABCD/PS2", autoDetected = false, ignored = false)),
         typedNames = mapOf(gta to "Grand Theft Auto: San Andreas"),
+        descriptions = mapOf(gta to "Two lines,\nand a \"quote\"."),
     )
 
     @Test
@@ -53,6 +54,7 @@ class BackupDataTest {
         val d = BackupData.fromJson(JSONObject("""{"format":1}"""))
         assertEquals(emptyList<BackupData.Favourite>(), d.favourites)
         assertEquals(emptyMap<String, Any>(), d.settings)
+        assertNull(d.descriptions) // not "none": a restore keeps the ones here
     }
 
     @Test

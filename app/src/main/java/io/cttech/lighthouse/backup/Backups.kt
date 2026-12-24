@@ -103,6 +103,7 @@ class Backups(
             },
             folders = dao.sources().filter { !it.autoDetected || it.ignored }.map { BackupData.Folder(it.platformId, it.path, it.autoDetected, it.ignored) },
             typedNames = gameInfo.typedNames(),
+            descriptions = gameInfo.ownDescriptions(),
         )
         val dir = folder().apply { mkdirs() }
         val name = "Lighthouse-backup-${SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date(now))}${kind?.let { "-$it" }.orEmpty()}.zip"
@@ -237,7 +238,7 @@ class Backups(
                 ZipFile(file).use { zip ->
                     val files = zip.entries().asSequence().filter { it.name.startsWith("gameinfo/") && !it.isDirectory }
                         .associate { e -> e.name.substringAfterLast('/') to { zip.getInputStream(e) } }
-                    gameInfo.restore(data.typedNames, files, key)
+                    gameInfo.restore(data.typedNames, files, data.descriptions, key)
                 }
             }
             part("wallpaper") { restoreWallpaper(file) }

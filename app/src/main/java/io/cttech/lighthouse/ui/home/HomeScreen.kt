@@ -91,6 +91,7 @@ import io.cttech.lighthouse.ui.components.HostedHintBar
 import io.cttech.lighthouse.ui.components.LocalHintHost
 import io.cttech.lighthouse.ui.components.TopBar
 import io.cttech.lighthouse.ui.components.refocusWhenLost
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val NeutralAccent = Color(0xFF8A93A6)
@@ -119,6 +120,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val playTime by vm.playTime.collectAsStateWithLifecycle()
     val pickerFor by vm.covers.pickerFor.collectAsStateWithLifecycle()
     val collectionsFor by vm.collectionsFor.collectAsStateWithLifecycle()
+    val renameFor by vm.renameFor.collectAsStateWithLifecycle()
     val discsFor by vm.discsFor.collectAsStateWithLifecycle()
     val emulatorFor by vm.emulatorFor.collectAsStateWithLifecycle()
     val detailsFor by vm.detailsFor.collectAsStateWithLifecycle()
@@ -142,7 +144,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
         }
     }
     val accessPrompt = state.showAccessPrompt && !setupOpen // setup asks for access itself
-    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
+    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || renameFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
     val showCoverOffer = coverOffer.isNotEmpty() && !busy
     val overlay = busy || showCoverOffer
 
@@ -158,6 +160,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             collectionsFor != null -> vm.closeCollections()
             emulatorFor != null -> vm.closeEmulatorPicker()
             discsFor != null -> vm.closeDiscs()
+            renameFor != null -> { vm.closeRename(); refocusToken++ }
             optionsFor != null -> vm.closeOptions()
             detailsFor != null -> vm.closeDetails()
             movingFavourite != null -> vm.finishMovingFavourite()
@@ -184,6 +187,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             vm.closeCollections()
             vm.closeEmulatorPicker()
             vm.closeDiscs()
+            vm.closeRename()
             vm.closeDetails()
             vm.finishMovingFavourite()
             vm.dismissLaunchIssue()
@@ -267,7 +271,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     CardActions(
                         accent = shownTab.accent(),
                         favourites = state.favourites,
-                        onFocused = { i -> vm.onFocused(shownTab, i) },
+                        onFocused = { i, game -> vm.onFocused(shownTab, i, game) },
                         onLaunch = vm::launch,
                         onToggleFavourite = vm::toggleFavourite,
                         onOptions = vm::openOptions,
@@ -361,6 +365,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     },
                     onEmulator = { vm.openEmulatorPicker(g) },
                     onToggleCountsAsGame = { vm.toggleCountsAsGame(g) },
+                    onRename = { vm.openRename(g) },
                     onHide = {
                         if (g.platformId == io.cttech.lighthouse.library.PlatformCatalog.SHORTCUTS) {
                             vm.removeShortcut(g); refocusToken++
@@ -371,6 +376,25 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                         }
                     },
                     onClose = { vm.closeOptions(); refocusToken++ },
+                )
+            }
+            renameFor?.let { g ->
+                RenamePopup(
+                    game = g,
+                    onRename = {
+                        vm.rename(g, it)
+                        scope.launch {
+                            // The pop-up stays (and keeps focus) until the shelf behind it is in its new order, so focus
+                            // returns to the game where it is now.
+                            kotlinx.coroutines.withTimeoutOrNull(2_000) {
+                                vm.state.first { s -> s.library.none { l -> l.key == g.key && l.title != settings.titleOf(l) } }
+                            }
+                            repeat(3) { withFrameNanos { } }
+                            vm.closeRename()
+                            refocusToken++
+                        }
+                    },
+                    onClose = { vm.closeRename(); refocusToken++ },
                 )
             }
             collectionsFor?.let { g ->
@@ -434,7 +458,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             actions = CardActions(
                 accent = NeutralAccent,
                 favourites = state.favourites,
-                onFocused = {},
+                onFocused = { _, _ -> },
                 onLaunch = vm::launch,
                 onToggleFavourite = vm::toggleFavourite,
                 onOptions = vm::openOptions,
@@ -526,7 +550,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
 internal class CardActions(
     val accent: Color,
     val favourites: Set<String>,
-    val onFocused: (Int) -> Unit,
+    /** The card's place on the shelf, and its game. */
+    val onFocused: (Int, Game) -> Unit,
     val onLaunch: (Game) -> Unit,
     val onToggleFavourite: (Game) -> Unit,
     val onOptions: (Game) -> Unit,
@@ -539,6 +564,7 @@ private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAct
     val requester = remember { FocusRequester() }
     var focused by remember { mutableIntStateOf(initialFocus) }
     val current = games.getOrNull(focused) ?: games.first()
+    FollowMovedGame(games, initialFocus, { focused }) { focused = it; listState.scrollToItem(it) }
     val m = LocalCardMetrics.current
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
@@ -576,7 +602,7 @@ private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAct
                         .then(if (i == initialFocus) Modifier.focusRequester(requester) else Modifier),
                     onFocused = {
                         focused = i
-                        actions.onFocused(i)
+                        actions.onFocused(i, game)
                         scope.launch { listState.animateScrollToItem(i) }
                     },
                     onLaunch = { actions.onLaunch(game) },
@@ -595,6 +621,7 @@ private fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions
     val requester = remember { FocusRequester() }
     var focused by remember { mutableIntStateOf(initialFocus) }
     val current = games.getOrNull(focused) ?: games.first()
+    FollowMovedGame(games, initialFocus, { focused }) { focused = it; gridState.scrollToItem(it) }
     // The focused row goes to the top (the grid scrolls to an item's row), so it's never under the bottom fade;
     // the last rows simply scroll to the end.
     LaunchedEffect(focused) { gridState.animateScrollToItem(focused) }
@@ -623,7 +650,7 @@ private fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions
                     accent = actions.accent,
                     isFavourite = game.key in actions.favourites,
                     modifier = if (i == initialFocus) Modifier.focusRequester(requester) else Modifier,
-                    onFocused = { focused = i; actions.onFocused(i) },
+                    onFocused = { focused = i; actions.onFocused(i, game) },
                     onLaunch = { actions.onLaunch(game) },
                     onToggleFavourite = { actions.onToggleFavourite(game) },
                     onOptions = { actions.onOptions(game) },
@@ -656,6 +683,15 @@ internal fun RestoreFocus(requester: FocusRequester, overlayShowing: Boolean) {
     }
     // Android 11 / 12 in touch mode (a cold start): the first controller press ends it, then the shelf takes focus.
     io.cttech.lighthouse.ui.components.RetryWhenTouchModeEnds(requester, missed, requester)
+}
+
+/**
+ * The order of the shelf changed (a game was renamed or added): the focused game may be in another place, which is
+ * [index] now. [follow] goes there; a lazy list has to scroll to it before it can have focus.
+ */
+@Composable
+internal fun FollowMovedGame(games: List<Game>, index: Int, focused: () -> Int, follow: suspend (Int) -> Unit) {
+    LaunchedEffect(games) { if (index != focused() && index in games.indices) follow(index) }
 }
 
 /** Bumped when focus must be re-claimed by the visible shelf (see the root's D-pad safety net). */

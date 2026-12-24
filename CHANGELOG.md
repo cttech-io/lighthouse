@@ -4,6 +4,8 @@
 
 **New**
 - **Multi-disc games ask which disc to play** when they have no `.m3u` playlist. Before, only the first disc could be started. The list opens on the disc you played last. Games with a playlist still start straight away.
+- **Rename a game** from its options menu. The new name is shown and sorted by everywhere in Lighthouse; the file keeps its name, and "Use the original" undoes it.
+- **Write your own description** for games no database knows, such as ROM hacks: Details → Add description, then type or paste it. It shows on the details page and in List + Details, is kept when you delete downloaded game info, and is part of backups.
 - **Games on an SD card that's out stay where they are, greyed out**, on HOME, every layout and in Search, rather than leaving the shelves. Playing one says the card isn't in. If the same game is also on internal storage, that copy is shown. For a card that's gone for good, remove its folder in Settings → Library.
 
 **Changed**
@@ -14,6 +16,8 @@
 **Fixed**
 - **Games released as a pair get their description**: Pokemon FireRed, Ruby, Red Rescue Team and others, which share one Wikipedia article with their other version. Everything saved as not found is looked up again once.
 - **GameNative's Steam games on an SD card are greyed out with the rest when the card is out.** Their shortcuts are usually on internal storage, so they looked playable. Lighthouse has to have seen the card once. Epic, GOG and Amazon games aren't covered yet.
+- **A copy number after the tags isn't part of the name**: "Pokemon - Silver Version (UE) [C][!] 1.zip" is Pokemon: Silver Version.
+- **The details page keeps its focus after Get game info.** The button went away when pressed, and the D-pad then did nothing until you pressed B.
 - **Play time counts when you go back to a game from recents.** It used to stop the first time you returned to Lighthouse. A game's time ends when its app starts another game, when you open that app by itself from the app drawer, or after a day.
 - **The clock is right as soon as the device wakes.** It could show the old time for up to a minute.
 - An app in the drawer that can't be opened shows a message instead of closing Lighthouse.

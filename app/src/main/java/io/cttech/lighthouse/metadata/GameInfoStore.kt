@@ -45,6 +45,9 @@ class GameInfoStore(
     /** Names the user typed for games found under the wrong name or not at all ("RDR" -> "Red Dead Redemption"). */
     private val namesFile = File(dir, "names.tsv")
     private var names: MutableMap<String, String>? = null
+    /** Descriptions the user wrote. Can't be downloaded again, so [deleteAll] leaves them. */
+    private val descriptionsFile = File(dir, "descriptions.tsv")
+    private var descriptions: MutableMap<String, String>? = null
     /** Game key -> what Steam or Wikipedia said, or null for "looked, not found". Loaded on first use. */
     private var online: MutableMap<String, GameInfo?>? = null
     private val lock = Mutex()
@@ -120,7 +123,7 @@ class GameInfoStore(
         } ?: return null
         val typed = nameEntries()[game.key]
         // A typed name first; if the database doesn't know it (it may be a Wikipedia title), the file still counts.
-        return typed?.let { index.find(null, it) } ?: index.find(game.path?.let { File(it).name }, game.title)
+        return typed?.let { index.find(null, it) } ?: index.find(game.path?.let { File(it).name }, game.lookupTitle)
     }
 
     /** The libretro entry's description is missing or cut short ("…exploration...") and Wikipedia hasn't been asked. */
@@ -186,14 +189,55 @@ class GameInfoStore(
         }
     }
 
-    /** Every game with a typed name or an online answer. */
-    suspend fun gameKeys(): Set<String> = nameEntries().keys + onlineEntries().keys
+    private suspend fun descriptionEntries(): MutableMap<String, String> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            descriptions ?: HashMap<String, String>().also { map ->
+                if (descriptionsFile.isFile) descriptionsFile.forEachLine { line ->
+                    val parts = line.split('\t', limit = 2)
+                    if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotBlank()) map[parts[0]] = GameInfo.unescape(parts[1])
+                }
+                descriptions = map
+            }
+        }
+    }
+
+    private fun writeDescriptions(map: Map<String, String>) = replaceFile(descriptionsFile) { w ->
+        map.forEach { (k, v) -> w.write(k); w.write("\t"); w.write(GameInfo.escape(v)); w.write("\n") }
+    }
+
+    /** The description the user wrote for this game, if any. */
+    suspend fun ownDescription(game: Game): String? = descriptionEntries()[game.key]
+
+    /** Saves the user's own description of [game]; blank removes it. False when it couldn't be saved (nothing changes then). */
+    suspend fun setOwnDescription(game: Game, text: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val map = descriptionEntries()
+            lock.withLock {
+                val new = HashMap(map)
+                val clean = text.trim().take(MAX_OWN_DESCRIPTION)
+                if (clean.isEmpty()) new.remove(game.key) else new[game.key] = clean
+                writeDescriptions(new)
+                descriptions = new
+            }
+            changed()
+        }.onFailure { Log.w(TAG, "saving a description failed", it) }.isSuccess
+    }
+
+    /** For a backup: the descriptions the user wrote. */
+    suspend fun ownDescriptions(): Map<String, String> = descriptionEntries().toMap()
+
+    /** Every game with a typed name, a description of the user's or an online answer. */
+    suspend fun gameKeys(): Set<String> = nameEntries().keys + descriptionEntries().keys + onlineEntries().keys
 
     /** A game's file moved ([moves]: old key -> new key): its typed name and answers go along. */
     suspend fun moveKeys(moves: Map<String, String>) = withContext(Dispatchers.IO) {
         val names = nameEntries()
         val online = onlineEntries()
+        val written = descriptionEntries()
         lock.withLock {
+            var writtenMoved = false
+            for ((old, new) in moves) written.remove(old)?.let { written.putIfAbsent(new, it); writtenMoved = true }
+            if (writtenMoved) writeDescriptions(written)
             var namesMoved = false
             var onlineMoved = false
             for ((old, new) in moves) {
@@ -202,7 +246,7 @@ class GameInfoStore(
             }
             if (namesMoved) writeNames(names)
             if (onlineMoved) writeOnline(online)
-            if (namesMoved || onlineMoved) changed()
+            if (namesMoved || onlineMoved || writtenMoved) changed()
         }
     }
 
@@ -261,7 +305,7 @@ class GameInfoStore(
         // The typed name alone; else libretro's name for the game, if it has one (the standard title: "Okami" where
         // the file says "Ookami"), then the name with abbreviations spelled out ("RDR"), then as it is.
         val libretroName = if (typed == null) fromLibretro(game)?.name?.let { TitleCleaner.clean("$it.x") } else null
-        val names = if (typed != null) listOf(typed) else listOfNotNull(libretroName, Abbreviations.expand(game.title), game.title).distinct()
+        val names = if (typed != null) listOf(typed) else listOfNotNull(libretroName, Abbreviations.expand(game.lookupTitle), game.lookupTitle).distinct()
         var info: GameInfo? = null
         if (sourceFor(game) == InfoSource.Steam) {
             val appId = steamAppId(game).takeIf { typed == null }
@@ -345,13 +389,16 @@ class GameInfoStore(
     suspend fun find(game: Game): GameInfo? = withContext(Dispatchers.IO) {
         val lib = fromLibretro(game)
         val online = onlineEntries()[game.key]
-        when {
+        val own = descriptionEntries()[game.key]
+        val found = when {
             lib == null -> online
             // Wikipedia's article intro in place of libretro's missing or cut-short description.
             online?.description != null && (lib.description == null || lib.description.isTruncated()) ->
                 lib.copy(description = online.description, source = "${GameInfo.SOURCE_LIBRETRO},${online.source}").fillFrom(online)
             else -> lib
         }
+        if (own == null) found
+        else found?.withOwnDescription(own) ?: GameInfo(name = game.title, description = own, source = GameInfo.SOURCE_OWN)
     }
 
     suspend fun delete(platformId: String) = withContext(Dispatchers.IO) {
@@ -362,7 +409,7 @@ class GameInfoStore(
 
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         lock.withLock {
-            dir.listFiles()?.forEach { it.delete() }
+            dir.listFiles()?.filter { it != descriptionsFile }?.forEach { it.delete() }
             cache.clear(); online = null; names = null
         }
         changed()
@@ -386,8 +433,15 @@ class GameInfoStore(
      * replaced; platform databases in the backup replace this device's copy, others here are kept. Lighthouse restarts
      * after a restore, but the caches are dropped anyway.
      */
-    suspend fun restore(names: Map<String, String>, files: Map<String, () -> java.io.InputStream>, mapKey: (String) -> String) = withContext(Dispatchers.IO) {
+    suspend fun restore(
+        names: Map<String, String>,
+        files: Map<String, () -> java.io.InputStream>,
+        /** Null: the backup is from before descriptions could be written; the ones here are kept. */
+        written: Map<String, String>? = null,
+        mapKey: (String) -> String,
+    ) = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (written != null) { descriptions = null; writeDescriptions(written.mapKeys { mapKey(it.key) }) }
             online = null; this@GameInfoStore.names = null; cache.clear()
             dir.mkdirs()
             namesFile.bufferedWriter().use { w ->
@@ -431,6 +485,8 @@ class GameInfoStore(
         private const val ONLINE_VERSION = "5"
         /** Games in a row without an answer before automatic game info gives up until the next scan. */
         private const val MAX_FAILURES = 3
+        /** Characters: several screens of text, and small enough to read all of them at once. */
+        const val MAX_OWN_DESCRIPTION = 5_000
         private val STEAM_PLATFORMS = setOf(PlatformCatalog.MOONLIGHT, PlatformCatalog.DROIDDECK, PlatformCatalog.GAMENATIVE, PlatformCatalog.SHORTCUTS)
 
         /** Lighthouse platform -> libretro database names (several are merged into one file). */

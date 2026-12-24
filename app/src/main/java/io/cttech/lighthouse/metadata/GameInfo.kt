@@ -50,6 +50,9 @@ data class GameInfo(
         return copy(description = text, source = "$source,${other.source}").fillFrom(other)
     }
 
+    /** This entry with the description the user wrote for the game, in place of any other. */
+    fun withOwnDescription(text: String) = copy(description = text, source = "$source,$SOURCE_OWN")
+
     /** "1 player", "Up to 4 players". */
     val playersText: String? get() = players?.takeIf { it > 0 }?.let { if (it == 1) "1 player" else "Up to $it players" }
 
@@ -80,6 +83,24 @@ data class GameInfo(
         const val SOURCE_LIBRETRO = "libretro"
         const val SOURCE_STEAM = "steam"
         const val SOURCE_WIKIPEDIA = "wikipedia"
+        /** The description was written by the user; alone, nothing else is known about the game. */
+        const val SOURCE_OWN = "own"
+
+        /** The credit line for a [source], e.g. "libretro,wikipedia" (facts from the first, description from the last). */
+        fun credit(source: String): String {
+            val parts = source.split(',')
+            val facts = when (parts.first()) {
+                SOURCE_OWN -> return "Description added by you"
+                SOURCE_STEAM -> "Steam store"
+                SOURCE_WIKIPEDIA -> "Wikipedia (CC BY-SA 4.0) and Wikidata"
+                else -> "libretro database (CC BY-SA 4.0)"
+            }
+            return "Game info: $facts" + when {
+                SOURCE_OWN in parts -> ". Description added by you"
+                SOURCE_WIKIPEDIA in parts.drop(1) -> ", description from Wikipedia (CC BY-SA 4.0)"
+                else -> ""
+            }
+        }
 
         /** From one .rdb record; null when it has no name or nothing worth showing. */
         fun fromRecord(r: Map<String, Any>): GameInfo? {
@@ -114,9 +135,9 @@ data class GameInfo(
             )
         }
 
-        private fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "").replace("\n", "\\n")
+        internal fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "").replace("\n", "\\n")
 
-        private fun unescape(s: String): String {
+        internal fun unescape(s: String): String {
             if ('\\' !in s) return s
             val out = StringBuilder(s.length)
             var i = 0
