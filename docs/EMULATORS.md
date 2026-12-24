@@ -47,7 +47,7 @@ Tested devices so far: **AYN Odin 2 Portal** (rooted), plus Android's emulator o
 
 | Source | App | Status | Notes |
 |---|---|---|---|
-| Steam games | DroidDeck | ✅ Tested | Through its frontend sync (`.steam` files). |
+| Steam, Epic, GOG and others | DroidDeck | ✅ Tested (Steam) | Through its frontend sync. The other stores' games haven't been tested on a device yet. |
 | Steam, Epic, GOG and others | [GameNative](https://github.com/utkarshdalal/GameNative/releases) | ✅ Tested | Through its frontend sync / Export for frontend. |
 | Games on your PCs | Moonlight | ✅ Tested | Read from Moonlight; no folders needed. |
 

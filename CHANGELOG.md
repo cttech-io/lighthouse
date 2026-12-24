@@ -14,6 +14,7 @@
 - **The clock follows Android's 24-hour setting.** It always showed 24-hour time before.
 
 **Fixed**
+- **DroidDeck games from its other stores are listed**: Epic, GOG, EA, Xbox, Rockstar, itch.io, Ubisoft, Amazon, Battle.net, Game Jolt and Humble. Only its Steam games and ones you added yourself were.
 - **Games released as a pair get their description**: Pokemon FireRed, Ruby, Red Rescue Team and others, which share one Wikipedia article with their other version. Everything saved as not found is looked up again once.
 - **GameNative's Steam games on an SD card are greyed out with the rest when the card is out.** Their shortcuts are usually on internal storage, so they looked playable. Lighthouse has to have seen the card once. Epic, GOG and Amazon games aren't covered yet.
 - **A copy number after the tags isn't part of the name**: "Pokemon - Silver Version (UE) [C][!] 1.zip" is Pokemon: Silver Version.
