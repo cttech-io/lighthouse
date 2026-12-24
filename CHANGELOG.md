@@ -12,6 +12,8 @@
 - **The clock follows Android's 24-hour setting.** It always showed 24-hour time before.
 
 **Fixed**
+- **Games released as a pair get their description**: Pokemon FireRed, Ruby, Red Rescue Team and others, which share one Wikipedia article with their other version. Everything saved as not found is looked up again once.
+- **GameNative's Steam games on an SD card are greyed out with the rest when the card is out.** Their shortcuts are usually on internal storage, so they looked playable. Lighthouse has to have seen the card once. Epic, GOG and Amazon games aren't covered yet.
 - **Play time counts when you go back to a game from recents.** It used to stop the first time you returned to Lighthouse. A game's time ends when its app starts another game, when you open that app by itself from the app drawer, or after a day.
 - **The clock is right as soon as the device wakes.** It could show the old time for up to a minute.
 - An app in the drawer that can't be opened shows a message instead of closing Lighthouse.

@@ -220,6 +220,7 @@ class GameInfoStore(
                 // Version 3 (0.3.6): Wikipedia is also searched under libretro's name for the game.
                 val version = File(dir, ONLINE_VERSION_FILE)
                 // Version 4 (0.4.1): a lookup that got no answer used to be saved as "not found".
+                // Version 5 (0.5.0): games released as a pair (Pokemon FireRed) are found under their shared article.
                 val saved = runCatching { version.readText().trim() }.getOrNull()
                 if (onlineFile.isFile && saved != ONLINE_VERSION) {
                     val mixedUp = (saved?.toIntOrNull() ?: 0) < 3
@@ -427,7 +428,7 @@ class GameInfoStore(
         /** [Downloaded.platformId] of the per-game Steam / Wikipedia lookups. */
         const val ONLINE = "online"
         /** Bumped when online lookups improve enough that saved "not found" answers deserve another try. */
-        private const val ONLINE_VERSION = "4"
+        private const val ONLINE_VERSION = "5"
         /** Games in a row without an answer before automatic game info gives up until the next scan. */
         private const val MAX_FAILURES = 3
         private val STEAM_PLATFORMS = setOf(PlatformCatalog.MOONLIGHT, PlatformCatalog.DROIDDECK, PlatformCatalog.GAMENATIVE, PlatformCatalog.SHORTCUTS)

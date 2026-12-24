@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import io.cttech.lighthouse.system.readIdText
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -77,19 +78,32 @@ class LibraryRepository(
      */
     private val offlineFolders = MutableStateFlow<List<String>>(emptyList())
 
+    /** GameNative shortcuts whose game is installed on a card that's out (see [PcInstalls]). */
+    private val installsOut = MutableStateFlow<Set<String>>(emptySet())
+    /** GameNative shortcut -> the storage its game was last seen on. */
+    private val installs by lazy { app.getSharedPreferences("pc_installs", android.content.Context.MODE_PRIVATE) }
+
     // Known before the first scan, so a start without the card shows its games greyed out from the beginning.
-    init { scope.launch { lock.withLock { offlineFolders.value = activeSources().map { it.path }.filter(::offlineNow) } } }
+    init {
+        scope.launch {
+            lock.withLock {
+                offlineFolders.value = activeSources().map { it.path }.filter(::offlineNow)
+                locatePcGamesLocked()
+            }
+        }
+    }
 
     /** The library's games, and the keys of those whose card is out. */
     data class Library(val games: List<GameEntity>, val offline: Set<String>)
 
-    val library: Flow<Library> = combine(dao.observeGames(), offlineFolders) { list, folders ->
-        val (offline, here) = list.partition { it.isIn(folders) }
+    val library: Flow<Library> = combine(dao.observeGames(), offlineFolders, installsOut) { list, folders, installs ->
+        fun GameEntity.isOut() = isIn(folders) || (kind == GameKind.ROM && locator in installs)
+        val (offline, here) = list.partition { it.isOut() }
         if (offline.isEmpty()) return@combine Library(list, emptySet())
         // Another copy that can be played now (on internal storage, say) stands in for the one on the card.
         val playable = here.mapTo(HashSet()) { it.platformId to it.sortTitle }
         val out = offline.filter { (it.platformId to it.sortTitle) !in playable }.mapTo(HashSet()) { it.key }
-        Library(list.filter { !it.isIn(folders) || it.key in out }, out)
+        Library(list.filter { !it.isOut() || it.key in out }, out)
     }.onEach { l -> lastGames = l.games.associateBy { it.key } }
 
     val games: Flow<List<GameEntity>> = library.map { it.games }
@@ -431,7 +445,21 @@ class LibraryRepository(
                 )
             } + kept,
         )
+        if (platformId == PlatformCatalog.GAMENATIVE) locatePcGamesLocked()
         return replaces.entries.associate { (path, old) -> old.key to gameKey(platformId, path) }
+    }
+
+    /** Notes which storage GameNative's Steam games are on, and which of them are on a card that's out. */
+    private suspend fun locatePcGamesLocked() {
+        val ids = dao.games(PlatformCatalog.GAMENATIVE, GameKind.ROM).filter { it.locator.endsWith(".steam", ignoreCase = true) }
+            .mapNotNull { g -> runCatching { File(g.locator).readIdText() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { g.locator to it } }.toMap()
+        val read = storageRoots().mapNotNull { root -> PcInstalls.steamIds(root)?.let { root.absolutePath to it } }.toMap()
+        // Asked again after reading: a card pulled out meanwhile would otherwise read as its games being uninstalled.
+        val mounted = storageRoots().mapTo(HashSet()) { it.absolutePath }
+        val before = installs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        val now = PcInstalls.locate(ids, before, read.filterKeys { it in mounted })
+        if (now != before) installs.edit().clear().apply { now.forEach { (file, root) -> putString(file, root) } }.apply()
+        installsOut.value = now.filterValues { it !in mounted }.keys
     }
 
     /**
