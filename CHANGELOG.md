@@ -11,6 +11,7 @@
 - **Games on an SD card that's out stay where they are, greyed out**, on HOME, every layout and in Search, rather than leaving the shelves. Playing one says the card isn't in. If the same game is also on internal storage, that copy is shown. For a card that's gone for good, remove its folder in Settings → Library.
 
 **Changed**
+- **New menus.** A game's options now slide in from the right, with its cover at the top, an icon for each option, and what's set now (emulator, collections) beside it. Collections, Rename, the emulator and disc lists, the app drawer's menu and the lists in Settings use the same panel. In Collections, Emulator and Rename, B goes back to the menu rather than closing it.
 - **Start and Select have swapped.** Start opens a game's or app's options, and Select opens Settings.
 - **Haptics everywhere you move**, not just between games: menus, Settings, the app drawer, the cover picker, tabs and moving a favourite all tick. Switches, favourites and "press again" buttons give a firmer one. Opening a panel or coming back from a game doesn't tick, and holding a direction ticks at most about ten times a second. Settings → Controls → Haptics sets the strength or turns it off.
 - **Moving around takes less work.** Each D-pad press used to rebuild the whole library behind the screen. With 3,000 games, a press now needs about a quarter to 40% less processor time.

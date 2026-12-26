@@ -1,9 +1,10 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.MenuIcon
+import io.cttech.lighthouse.ui.components.MenuRow
+import io.cttech.lighthouse.ui.components.SidePanel
 import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.ui.components.tickOnFocus
-import io.cttech.lighthouse.ui.components.popupWidth
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,18 +13,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.ui.components.FocusOnAppear
-import io.cttech.lighthouse.ui.components.trapFocus
 
 private val RowShape = RoundedCornerShape(12.dp)
 
@@ -206,7 +201,7 @@ internal fun <T> ChoiceRow(
     SettingRow(label, display(selected), modifier, note, onLeft = { step(-1) }, onRight = { step(+1) }) { step(+1) }
 }
 
-/** A small list pop-up: pick one of [options]. B / Back / tap outside closes. */
+/** A list panel at the side: pick one of [options]. B / Back runs [onBack], a tap outside [onClose]. */
 @Composable
 internal fun <T> OptionPicker(
     title: String,
@@ -215,42 +210,21 @@ internal fun <T> OptionPicker(
     label: (T) -> String,
     detail: (T) -> String? = { null },
     onPick: (T) -> Unit,
+    /** Under the title. */
+    lines: List<String> = emptyList(),
+    picture: (@Composable (compact: Boolean) -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
-    BackHandler(onBack = onClose)
-    CompositionLocalProvider(LocalSettingHelp provides null) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .trapFocus()
-            .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(indication = null, interactionSource = null, onClick = onClose)
-            .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Escape)) { onClose(); true } else false },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .popupWidth(460.dp)
-                .heightIn(max = 520.dp)
-                .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                .clickable(indication = null, interactionSource = null) {}
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, color = Lh.colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            val focusIndex = options.indexOf(selected).coerceAtLeast(0)
-            options.forEachIndexed { i, o ->
-                SettingRow(
-                    label = label(o),
-                    note = detail(o),
-                    selected = o == selected,
-                    modifier = if (i == focusIndex) Modifier.focusRequester(first) else Modifier,
-                ) { onPick(o) }
-            }
+    SidePanel(title, lines = lines, picture = picture, onBack = onBack ?: onClose, backLabel = if (onBack != null) "Back" else "Close", onClose = onClose) {
+        val focusIndex = options.indexOf(selected).coerceAtLeast(0)
+        options.forEachIndexed { i, o ->
+            MenuRow(
+                if (o == selected) MenuIcon.Check else null, label(o), if (i == focusIndex) Modifier.focusRequester(first) else Modifier,
+                detail = detail(o), selected = o == selected, indent = selected in options,
+            ) { onPick(o) }
         }
-    }
     }
     FocusOnAppear(first, Unit)
 }

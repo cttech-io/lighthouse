@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.LocalHintHost
 import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.ui.components.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -103,7 +104,7 @@ fun SettingsScreen(
     fun move(d: Int) { tabIndex = (tabIndex + d).mod(SettingsTab.entries.size); ticks.move() }
     val currentFirst = remember { arrayOf(FocusRequester()) } // plain holder: not state, written during composition
 
-    CompositionLocalProvider(LocalOverlayHost provides overlay) {
+    CompositionLocalProvider(LocalOverlayHost provides overlay, LocalHintHost provides null) {
         Box(
             Modifier
                 .fillMaxSize()
