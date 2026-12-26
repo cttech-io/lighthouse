@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.components
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -53,6 +56,16 @@ fun androidx.compose.ui.Modifier.trapFocus(): androidx.compose.ui.Modifier =
         .then(androidx.compose.ui.Modifier.focusGroup())
 
 /**
+ * Runs [action] when the space around a pop-up is tapped; on the pop-up itself, `onTap {}` keeps taps from getting there.
+ * Not a clickable: TalkBack would stop on it, as a button the size of the screen without a name.
+ */
+@Composable
+fun androidx.compose.ui.Modifier.onTap(action: () -> Unit): androidx.compose.ui.Modifier {
+    val current by androidx.compose.runtime.rememberUpdatedState(action)
+    return this.pointerInput(Unit) { detectTapGestures { current() } }
+}
+
+/**
  * Safety net for full-screen pages: if focus leaves this subtree entirely (the focused row was removed, a
  * list reloaded), hand it to [fallback]. Without focus, Compose gets no key events, so B would stop working.
  * Apply before [trapFocus] so it observes the page's focus group.
@@ -101,3 +114,7 @@ fun RetryWhenTouchModeEnds(requester: FocusRequester, missed: BooleanArray, vara
         onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(listener) }
     }
 }
+
+/** While a pop-up is open over this ([covered]), TalkBack stays out of it. */
+fun androidx.compose.ui.Modifier.silentWhen(covered: Boolean): androidx.compose.ui.Modifier =
+    if (covered) clearAndSetSemantics {} else this

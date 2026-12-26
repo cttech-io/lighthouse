@@ -53,7 +53,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Quick settings behind one button in the top bar (brightness, volume, Wi-Fi, Bluetooth, mute, haptics, battery saver). A switches a tile and X opens the rest of its settings. With root, Wi-Fi, Bluetooth and battery saver switch silently. The Wi-Fi page also shows a wired (Ethernet) connection, and if **Tailscale** is installed it has a tile of its own, whose page can switch to an exit node you name in Settings → System.
 - With root, a missing RetroArch core can be downloaded and installed from the "Core not installed" pop-up (from libretro's build server, only when you press the button).
 - Can be your **default Home app**: Back never leaves Lighthouse, and the Home button always returns to HOME.
-- Themes: nine built in, or [write your own](docs/THEMES.md) with a `theme.json` and background images.
+- Themes: ten built in (one of them light), or [write your own](docs/THEMES.md) with a `theme.json` and background images. Text size is adjustable.
 
 **Backup and restore**
 - One file with your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info (Settings → System → Backup), saved in `Lighthouse/backups/`. Optionally once a week.

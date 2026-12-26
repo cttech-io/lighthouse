@@ -1,9 +1,9 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.onTap
 import io.cttech.lighthouse.ui.components.tickOnFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -183,7 +182,7 @@ internal fun GameDetailsPage(
             .onFocusChanged { pageFocused = it.hasFocus }
             .background(Lh.colors.background)
             .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), endY = 600f))
-            .clickable(indication = null, interactionSource = null) {} // taps don't reach the page behind
+            .onTap {} // taps don't reach the page behind
             // After the children: B while typing a name only closes the keyboard (the text field takes it first).
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -211,7 +210,7 @@ internal fun GameDetailsPage(
                 )
                 Text(
                     if (game.coverPath == null) "Add a cover" else "Change cover",
-                    color = if (coverFocused) Lh.colors.text else Lh.colors.textMuted.copy(alpha = 0.7f),
+                    color = if (coverFocused) Lh.colors.text else Lh.colors.textMuted.copy(alpha = 0.85f),
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 10.dp),
                 )
@@ -237,7 +236,7 @@ internal fun GameDetailsPage(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PillButton("Play", Modifier.focusRequester(play)) { openedBy = play; onPlay() }
-                    PillButton(if (isFavourite) "★ Favourite" else "☆ Favourite", onClick = onToggleFavourite)
+                    PillButton(if (isFavourite) "★ Favourite" else "☆ Favourite", says = if (isFavourite) "Remove from favourites" else "Add to favourites", onClick = onToggleFavourite)
                     when (info) {
                         InfoState.NotDownloaded ->
                             PillButton(
@@ -301,7 +300,7 @@ internal fun GameDetailsPage(
                         if (compact) Description(it, Modifier, scroll = pageScroll, ownScroll = false)
                         else Description(it, Modifier.weight(1f, fill = false))
                     }
-                    Text(GameInfo.credit(source), color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text(GameInfo.credit(source), color = Lh.colors.textMuted.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 }
                 when (val s = info) {
                     InfoState.Loading -> Unit
@@ -345,7 +344,7 @@ internal fun Facts(facts: List<Pair<String, String>>, columns: Int = 2) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 column.forEach { (label, value) ->
                     Row {
-                        Text(label, color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.width(96.dp))
+                        Text(label, color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.width(96.dp * io.cttech.lighthouse.ui.components.textScale().coerceAtLeast(1f)))
                         Text(value, color = Lh.colors.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.silentWhen
 import io.cttech.lighthouse.ui.components.LocalHintHost
 import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.ui.components.fadingEdges
@@ -31,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -123,7 +123,7 @@ fun SettingsScreen(
                 // B bubbles up here only if nothing inside used it (a text field being edited does).
                 .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Escape)) { onClose(); true } else false },
         ) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.silentWhen(overlay.content != null).fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val narrow = maxWidth < 760.dp
                     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = if (narrow) 12.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +167,7 @@ fun SettingsScreen(
                         // Up to 760dp wide, centred; narrower screens keep a margin on both sides.
                         Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             when (tab) {
-                                SettingsTab.Appearance -> { ThemeSection(themes, firstMod); FontRow(); CustomiseSection(vm, info.storageAccess); ShelfSection() }
+                                SettingsTab.Appearance -> { ThemeSection(themes, firstMod); FontRow(); TextSizeRow(); CustomiseSection(vm, info.storageAccess); ShelfSection() }
                                 SettingsTab.Home -> {
                                     HomeSectionsSection(collections, firstMod)
                                     PlatformsSection(vm, library)

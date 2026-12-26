@@ -1,5 +1,12 @@
 package io.cttech.lighthouse.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,6 +65,8 @@ fun ControllerTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    /** What TalkBack calls the field, where [placeholder] is only a hint. */
+    name: String = placeholder,
     modifier: Modifier = Modifier,
     secret: Boolean = false,
     monospace: Boolean = false,
@@ -97,6 +106,16 @@ fun ControllerTextField(
                     editing = true; true
                 } else false
             }
+            // One button named after the field; while typing, the text field inside speaks for itself.
+            .then(
+                if (editing) Modifier.semantics { contentDescription = name }
+                else Modifier.clearAndSetSemantics {
+                    contentDescription = name
+                    stateDescription = if (value.isEmpty()) "Empty" else if (secret) "Filled in" else value
+                    role = Role.Button
+                    onClick("Edit") { editing = true; true }
+                },
+            )
             .clickable { editing = true }
             .background(Lh.colors.text.copy(alpha = 0.08f), shape)
             .border(if (highlighted) 2.dp else 0.dp, if (highlighted) Lh.colors.focus else Color.Transparent, shape)
@@ -124,6 +143,7 @@ fun ControllerTextField(
                 // Not focusable unless the user chose to edit: this is what keeps the keyboard away.
                 .focusProperties { canFocus = editing }
                 .focusRequester(field)
+                .semantics { contentDescription = name }
                 .onFocusChanged { if (!it.isFocused && editing) editing = false }
                 .onPreviewKeyEvent { e ->
                     if (editing && e.type == KeyEventType.KeyDown && (e.key == Key.Back || e.key == Key.ButtonB || e.key == Key.Escape)) {
@@ -131,7 +151,7 @@ fun ControllerTextField(
                     } else false
                 },
         )
-        if (value.isEmpty() && !editing) Text(placeholder, color = Lh.colors.textMuted.copy(alpha = 0.8f), fontSize = 16.sp)
+        if (value.isEmpty() && !editing) Text(placeholder, color = Lh.colors.textMuted.copy(alpha = 0.85f), fontSize = 16.sp)
         // While not editing, catch taps here so the inner field can't grab them (and focus) itself.
         if (!editing) Box(Modifier.matchParentSize().clickable(indication = null, interactionSource = null) { editing = true })
     }

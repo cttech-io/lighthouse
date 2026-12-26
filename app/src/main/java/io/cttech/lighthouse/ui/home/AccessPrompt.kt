@@ -1,5 +1,7 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.theme.button
+import io.cttech.lighthouse.theme.inkOn
 import io.cttech.lighthouse.ui.components.tickOnFocus
 import io.cttech.lighthouse.ui.components.popupWidth
 import androidx.compose.foundation.verticalScroll
@@ -17,11 +19,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +84,7 @@ private fun PromptButton(label: String, modifier: Modifier, onClick: () -> Unit)
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .background(if (focused) Lh.colors.focus else Lh.colors.button, RoundedCornerShape(50))
             .border(0.dp, Color.Transparent, RoundedCornerShape(50))
             .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
@@ -92,6 +92,6 @@ private fun PromptButton(label: String, modifier: Modifier, onClick: () -> Unit)
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 10.dp),
     ) {
-        Text(label, color = if (focused) Color.Black else Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (focused) inkOn(Lh.colors.focus) else Lh.colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }

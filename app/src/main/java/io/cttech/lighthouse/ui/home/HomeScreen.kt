@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.textScale
+import androidx.compose.ui.graphics.lerp
+import io.cttech.lighthouse.theme.scrimColor
 import androidx.compose.runtime.DisposableEffect
 import io.cttech.lighthouse.ui.components.gamePicture
 import io.cttech.lighthouse.ui.components.rememberTicks
@@ -106,7 +109,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     // Read only in the draw phase, so the colour animation never recomposes the screen.
     val themeBg = Lh.colors.background
     val flatBg = !Lh.theme.platformGradient
-    val bgTop = animateColorAsState(lerpToDark(accent, 0.82f), tween(450), label = "bgTop")
+    val bgTop = animateColorAsState(lerp(accent, themeBg, 0.82f), tween(450), label = "bgTop")
     val platformGlow = animateColorAsState(accent, tween(450), label = "platformGlow")
 
     val rootFocus = remember { FocusRequester() }
@@ -256,7 +259,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val metrics = remember(settings.cardSize, maxWidth, maxHeight) { CardMetrics.of(settings.cardSize, maxWidth, maxHeight) }
+            val textScale = textScale()
+            val metrics = remember(settings.cardSize, maxWidth, maxHeight, textScale) { CardMetrics.of(settings.cardSize, maxWidth, maxHeight, textScale) }
             CompositionLocalProvider(LocalCardMetrics provides metrics) {
             AnimatedContent(
                 targetState = tab to settings.layout,
@@ -481,6 +485,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 onOptions = vm::openOptions,
             ),
             onClose = { searchOpen = false; refocusToken++ },
+            covered = optionsFor != null || detailsFor != null || renameFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || pickerFor != null || launchIssue != null,
         ) { gameMenus(); launchIssueDialog() }
         else gameMenus()
         if (drawerOpen) AppDrawer(
@@ -585,7 +590,7 @@ private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAct
     val m = LocalCardMetrics.current
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-        Column(Modifier.padding(horizontal = 40.dp).height(64.dp)) {
+        Column(Modifier.padding(horizontal = 40.dp).height(m.carouselTitle)) {
             Text(current.title, color = Lh.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(current.detailLine(), color = Lh.colors.textMuted, fontSize = 15.sp)
         }
@@ -739,8 +744,6 @@ private fun HomeTab.accent(): Color = when (this) {
     is HomeTab.PlatformTab -> platform.accent
 }
 
-private fun lerpToDark(c: Color, amount: Float) = androidx.compose.ui.graphics.lerp(c, Color(0xFF05060A), amount)
-
 /** "  ·  Finding covers 12/31" while a cover job runs; a short summary once it has finished. */
 private fun io.cttech.lighthouse.covers.CoverJob?.statusSuffix(): String = when {
     this == null -> ""
@@ -805,7 +808,7 @@ private fun ThemeBackground(viewKey: String, tint: () -> Color) {
             ))
         })
     }
-    if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = theme.scrim)))
+    if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(theme.scrimColor))
 }
 
 /** "Uninstalling Big Game…" while an uninstall started from the app drawer runs in the background. */

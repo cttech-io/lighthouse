@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.silentWhen
 import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.background
 import io.cttech.lighthouse.system.ButtonGlyphs
@@ -70,6 +71,8 @@ internal fun SearchScreen(
     initialPlatform: String?,
     actions: CardActions,
     onClose: () -> Unit,
+    /** One of [overlays] is open: the buttons are its, and TalkBack stays with it. */
+    covered: Boolean,
     overlays: @Composable () -> Unit,
 ) {
     var filters by remember { mutableStateOf(SearchFilters(platformId = initialPlatform)) }
@@ -108,7 +111,7 @@ internal fun SearchScreen(
             .background(Lh.colors.background.copy(alpha = 0.97f))
             // After the children: B while typing only closes the keyboard (the text field takes it first).
             .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (covered || e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
                     Key.ButtonB, Key.Escape -> { onClose(); true }
                     Key.ButtonY -> { editRequest++; true }
@@ -119,7 +122,7 @@ internal fun SearchScreen(
             },
     ) {
         Column(
-            Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = HintBarHeight),
+            Modifier.silentWhen(covered).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = HintBarHeight),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

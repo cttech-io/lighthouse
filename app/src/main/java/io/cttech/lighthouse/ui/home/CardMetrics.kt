@@ -19,17 +19,20 @@ internal data class CardMetrics(
     /** HOME dashboard: card widths for the hero row (Continue playing) and the other rows. */
     val heroWidth: Dp,
     val rowWidth: Dp,
+    /** Carousel: height of the title and the line under it. */
+    val carouselTitle: Dp = 64.dp,
 ) {
     val carouselGrowth: Float get() = carouselExtra / carouselSlot
     /** Height the carousel row needs: the focused card (2:3) plus padding. */
     val carouselRowHeight: Dp get() = (carouselSlot + carouselExtra) * 1.5f + 32.dp
 
     companion object {
-        private const val CAROUSEL_CHROME = 8 + 64 + 32 // top padding + title block + row padding (dp)
+        private const val CAROUSEL_CHROME = 8 + 32 // top padding + row padding (dp)
 
-        fun of(size: CardSize, width: Dp, height: Dp): CardMetrics {
+        fun of(size: CardSize, width: Dp, height: Dp, textScale: Float = 1f): CardMetrics {
+            val title = 64f * textScale.coerceAtLeast(1f)
             // Carousel: the focused card takes a share of the tallest card that fits.
-            val maxFocused = ((height.value - CAROUSEL_CHROME) / 1.5f).coerceAtLeast(90f)
+            val maxFocused = ((height.value - CAROUSEL_CHROME - title) / 1.5f).coerceAtLeast(90f)
             val (share, ratio) = when (size) {
                 CardSize.Small -> 0.68f to 1.5f
                 CardSize.Medium -> 0.83f to 220f / 150f
@@ -52,6 +55,7 @@ internal data class CardMetrics(
                 gridMin = gridMin.coerceAtLeast(72f).dp,
                 heroWidth = (150f * factor * scale).dp,
                 rowWidth = (112f * factor * scale).dp,
+                carouselTitle = title.dp,
             )
         }
     }

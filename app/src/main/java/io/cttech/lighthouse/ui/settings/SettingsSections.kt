@@ -1,6 +1,7 @@
 package io.cttech.lighthouse.ui.settings
 
-import androidx.compose.foundation.layout.widthIn
+import io.cttech.lighthouse.system.TextSize
+import io.cttech.lighthouse.theme.scrimColor
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
@@ -53,7 +53,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -67,13 +66,8 @@ import io.cttech.lighthouse.model.HomeLayout
 import io.cttech.lighthouse.system.HapticStrength
 import io.cttech.lighthouse.system.HomeButtonAction
 import io.cttech.lighthouse.system.HomeRole
-import io.cttech.lighthouse.system.KeyReceiver
-import kotlinx.coroutines.isActive
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import io.cttech.lighthouse.ui.components.trapFocus
-import io.cttech.lighthouse.ui.components.FocusOnAppear
 import io.cttech.lighthouse.system.LocalAppSettings
 import io.cttech.lighthouse.system.PlayTime
 import io.cttech.lighthouse.system.Tailscale
@@ -271,6 +265,7 @@ internal fun CollectionsSection(vm: HomeViewModel, collections: List<io.cttech.l
                     value = name,
                     onValueChange = { name = it },
                     placeholder = c.name,
+                    name = "Name of the collection ${c.name}",
                     modifier = Modifier.width(260.dp),
                     onSubmit = { vm.renameCollection(c.id, name) },
                 )
@@ -361,6 +356,7 @@ internal fun PlatformsSection(vm: HomeViewModel, info: LibraryInfo, first: Modif
                     value = name,
                     onValueChange = { name = it },
                     placeholder = row.defaultLabel,
+                    name = "Tab name for ${row.defaultLabel}",
                     modifier = (if (i == 0) first else Modifier).width(220.dp),
                     onSubmit = { vm.library.renamePlatform(row.def.id, name) },
                 )
@@ -369,8 +365,8 @@ internal fun PlatformsSection(vm: HomeViewModel, info: LibraryInfo, first: Modif
                     color = Lh.colors.textMuted, fontSize = 14.sp, modifier = Modifier.width(130.dp),
                 )
                 PillButton(if (row.hidden) "Show" else "Hide") { vm.library.setPlatformHidden(row.def.id, !row.hidden) }
-                PillButton("◀") { vm.library.movePlatform(row.def.id, -1) }
-                PillButton("▶") { vm.library.movePlatform(row.def.id, +1) }
+                PillButton("◀", says = "Move ${row.defaultLabel} earlier") { vm.library.movePlatform(row.def.id, -1) }
+                PillButton("▶", says = "Move ${row.defaultLabel} later") { vm.library.movePlatform(row.def.id, +1) }
             }
         }
     }
@@ -545,6 +541,20 @@ internal fun FontRow(modifier: Modifier = Modifier) {
     ) { settings.updateFont(it) }
 }
 
+/** On top of Android's own font size, which not every handheld's settings offer. */
+@Composable
+internal fun TextSizeRow(modifier: Modifier = Modifier) {
+    val settings = LocalAppSettings.current
+    ChoiceRow(
+        label = "Text size",
+        options = TextSize.entries,
+        selected = settings.textSize,
+        display = { it.label },
+        modifier = modifier,
+        note = "For all of Lighthouse, on top of the font size in Android's settings.",
+    ) { settings.updateTextSize(it) }
+}
+
 /**
  * The user's touches on top of the theme: their own wallpaper (from Lighthouse/wallpapers/ or the photo picker), how
  * much backgrounds are dimmed and an accent colour. They stay when the theme changes; Save as a theme makes them one.
@@ -717,7 +727,7 @@ private fun ThemeCard(theme: LhTheme, selected: Boolean, modifier: Modifier = Mo
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onSelect(); true } else false }
             .semantics { this.selected = selected } // TalkBack says "selected" rather than reading out "Current"
-            .clickable(onClick = onSelect),
+            .clickable(indication = null, interactionSource = null, onClick = onSelect),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
@@ -733,7 +743,7 @@ private fun ThemeCard(theme: LhTheme, selected: Boolean, modifier: Modifier = Mo
             theme.backgroundFor("home")?.let { bg ->
                 coil3.compose.AsyncImage(model = bg, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = theme.scrim)))
+            if (theme.scrim > 0f) Box(Modifier.fillMaxSize().background(theme.scrimColor))
             // Mini HOME: a title in the theme's font and text colour, one focused cover and two more, a progress bar.
             Column(Modifier.padding(10.dp).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
@@ -754,7 +764,7 @@ private fun ThemeCard(theme: LhTheme, selected: Boolean, modifier: Modifier = Mo
         Text(theme.name + if (theme.userTheme) " (yours)" else "", color = Lh.colors.text, fontSize = 14.sp, maxLines = 1)
         Text(
             if (selected) "Current" else font?.name ?: "System font",
-            color = if (selected) theme.colors.accent else Lh.colors.textMuted, fontSize = 12.sp,
+            color = if (selected) Lh.colors.text else Lh.colors.textMuted, fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.clearAndSetSemantics {},
         )
@@ -1006,19 +1016,20 @@ internal fun SetupBackupSection(vm: HomeViewModel, first: FocusRequester, onRest
     ) { settings.updateAutoBackup(it) }
 }
 
-/** The exit node the Network panel offers (Tailscale can't be asked for its list). Only when Tailscale is installed. */
+/** The exit node the Tailscale page of Quick Settings offers (Tailscale can't be asked for its list). Only when Tailscale is installed. */
 @Composable
 private fun TailscaleSettings() {
     val context = LocalContext.current
     val settings = LocalAppSettings.current
     if (!remember(context) { Tailscale.installed(context) }) return
     SectionTitle("Tailscale")
-    Note("The Network panel turns Tailscale on and off. To switch an exit node from there too, enter its name as Tailscale shows it (e.g. \"home-server\").")
+    Note("Quick Settings has a tile that turns Tailscale on and off. To switch an exit node there too (X on the tile), enter its name as Tailscale shows it (e.g. \"home-server\").")
     Text("Exit node", color = Lh.colors.text, fontSize = 16.sp)
     ControllerTextField(
         value = settings.tailscaleExitNode,
         onValueChange = settings::updateTailscaleExitNode,
         placeholder = "Not set: press A to enter",
+        name = "Tailscale exit node",
     )
     ToggleRow(
         "Allow local network access",

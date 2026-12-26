@@ -28,7 +28,8 @@ fun LhTheme.customised(custom: ThemeCustom): LhTheme {
     if (custom.isEmpty) return this
     val wallpaper = custom.wallpaper
     return copy(
-        colors = custom.accent?.let { colors.copy(accent = it) } ?: colors,
+        // The accents on offer are bright, for dark themes: on a light one they're darkened until they can be seen.
+        colors = custom.accent?.let { colors.copy(accent = if (colors.isLight) it.readableOn(colors.surface, 3f) else it) } ?: colors,
         scrim = custom.dim?.coerceIn(0f, 0.9f) ?: scrim,
         backgrounds = when {
             wallpaper == null -> backgrounds

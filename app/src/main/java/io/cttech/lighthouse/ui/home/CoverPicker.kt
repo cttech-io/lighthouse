@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.home
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import io.cttech.lighthouse.ui.components.ConfirmMenuRow
 import io.cttech.lighthouse.ui.components.MenuDivider
 import io.cttech.lighthouse.ui.components.MenuIcon
@@ -164,14 +167,16 @@ fun CoverPicker(game: Game, vm: HomeViewModel, onSetUpKey: () -> Unit, onClose: 
             }
             if (hits.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val chosen = selected
                     items(hits, key = { it.id }) { hit ->
-                        PillButton((if (hit.id == selected) "● " else "") + hit.name + (hit.year?.let { " ($it)" } ?: "")) {
+                        val name = hit.name + (hit.year?.let { " ($it)" } ?: "")
+                        PillButton((if (hit.id == selected) "● " else "") + name, Modifier.semantics { this.selected = hit.id == chosen }, says = name) {
                             selected = hit.id; loadGrids(gameId = hit.id)
                         }
                     }
                 }
             }
-            status?.let { Text(it, color = Lh.colors.textMuted, fontSize = 15.sp) }
+            status?.let { Text(it, color = Lh.colors.textMuted, fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(7),
                 contentPadding = PaddingValues(vertical = 8.dp),

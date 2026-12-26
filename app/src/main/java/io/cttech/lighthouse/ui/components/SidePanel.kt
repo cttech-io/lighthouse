@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.components
 
+import io.cttech.lighthouse.theme.inkOn
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -47,7 +48,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -107,7 +107,7 @@ fun SidePanel(
             .fillMaxSize()
             .trapFocus() // D-pad can't wander behind the panel
             .drawBehind { drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.7f))), alpha = shown.value) }
-            .clickable(indication = null, interactionSource = null, onClick = onClose)
+            .onTap(onClose)
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
@@ -127,7 +127,7 @@ fun SidePanel(
                 .fillMaxHeight()
                 .graphicsLayer { translationX = (1f - shown.value) * size.width }
                 .background(Lh.colors.surface)
-                .clickable(indication = null, interactionSource = null) {} // taps inside don't close
+                .onTap {} // taps inside don't close
                 .padding(horizontal = 16.dp),
         ) {
             Row(
@@ -200,9 +200,6 @@ internal fun MenuGlyph(icon: MenuIcon, tint: Color, size: Int = 20) {
         }
     }
 }
-
-/** Black or white, whichever reads better on [background] (a theme's or the user's own highlight colour). */
-internal fun inkOn(background: Color): Color = if (background.luminance() > 0.179f) Color.Black else Color.White
 
 /**
  * One line of a [SidePanel]: [icon], [label], and what it's set to now ([value]) on the right. [opens] marks one that

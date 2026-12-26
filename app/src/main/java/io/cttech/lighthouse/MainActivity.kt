@@ -1,5 +1,8 @@
 package io.cttech.lighthouse
 
+import io.cttech.lighthouse.ui.components.MAX_TEXT_SCALE
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import io.cttech.lighthouse.ui.components.NavKeys
 import io.cttech.lighthouse.system.CrashGuard
 import io.cttech.lighthouse.system.ButtonGlyphs
@@ -79,7 +82,11 @@ open class MainActivity : ComponentActivity() {
                 .customised(settings.themeCustom(wallpaperDir))
             // Every Text reads LocalTextStyle, so one font family here restyles the whole interface.
             val font = LhFonts.resolve(settings.fontId, theme)
+            // Everything is laid out for twice the normal size at most.
+            val density = LocalDensity.current
+            val textScale = settings.textSize.scale
             CompositionLocalProvider(
+                LocalDensity provides if (textScale == 1f) density else Density(density.density, (density.fontScale * textScale).coerceAtMost(MAX_TEXT_SCALE.coerceAtLeast(density.fontScale))),
                 LocalAppSettings provides settings,
                 LocalLhTheme provides theme,
                 LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = font.family),
@@ -120,9 +127,10 @@ open class MainActivity : ComponentActivity() {
             KeyEvent(event.downTime, event.eventTime, event.action, swapped, event.repeatCount, event.metaState,
                 event.deviceId, event.scanCode, event.flags, event.source),
         )
-        // Android turns an unhandled Start into DPAD_CENTER (Generic.kcm fallback), which "presses" whatever is
-        // focused: Start in the app drawer opened the highlighted app. Start only ever means Options here.
-        return handled || event.keyCode == KeyEvent.KEYCODE_BUTTON_START
+        // Android turns a button nothing used into another key (Generic.kcm fallback): Start and X into DPAD_CENTER, which
+        // "presses" whatever is focused (Start in the app drawer opened the highlighted app, X in a menu chose the row),
+        // and Y into Back. Here they only ever do what the hints say.
+        return handled || event.keyCode in NO_FALLBACK
     }
 
     private var lastControllerId = -1
@@ -181,6 +189,7 @@ open class MainActivity : ComponentActivity() {
 
     companion object {
         private const val CATEGORY_SECONDARY_HOME = "android.intent.category.SECONDARY_HOME"
+        private val NO_FALLBACK = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y)
         private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }
