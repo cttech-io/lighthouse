@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -98,6 +99,7 @@ fun CrashReportDialog(report: CrashReports.Report, afterCrash: Boolean, onDelete
                     .border(2.dp, if (textFocused) Lh.colors.text else Color.Transparent, RoundedCornerShape(10.dp))
                     .focusRequester(text)
                     .focusProperties { down = firstButton } // not whichever button happens to be nearest
+                    .tickOnFocus()
                     .onFocusChanged { textFocused = it.isFocused }
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

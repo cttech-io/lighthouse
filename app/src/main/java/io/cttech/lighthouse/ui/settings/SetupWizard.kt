@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.focusGroup
@@ -76,6 +77,7 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
     LifecycleResumeEffect(Unit) { vm.refreshSettingsInfo(); onPauseOrDispose { } }
     val currentFirst = remember { arrayOf(FocusRequester()) }
     val last = Steps.lastIndex
+    val ticks = rememberTicks()
     fun back() { if (step > 0) step-- }
     fun next() { if (step < last) step++ else finish() }
     androidx.activity.compose.BackHandler { back() } // as the home app, Back never leaves setup
@@ -91,8 +93,8 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown || overlay.content != null) return@onPreviewKeyEvent false
                     when (e.key) {
-                        Key.ButtonL1 -> { back(); true }
-                        Key.ButtonR1 -> { if (step < last) step++; true }
+                        Key.ButtonL1 -> { if (step > 0) ticks.move(); back(); true }
+                        Key.ButtonR1 -> { if (step < last) { step++; ticks.move() }; true }
                         else -> false
                     }
                 }

@@ -81,7 +81,7 @@ fun CoverCard(
     onOptions: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
-    val tick = io.cttech.lighthouse.ui.components.rememberNavTick()
+    val ticks = rememberTicks()
     val corner = Lh.theme.coverCorner
     val CoverShape = remember(corner) { RoundedCornerShape(corner) }
     val ringColor = Lh.colors.focus
@@ -115,7 +115,7 @@ fun CoverCard(
             }
             .onFocusChanged {
                 if (it.isFocused && !focused) {
-                    tick()
+                    ticks.focus()
                     onFocused()
                 }
                 focused = it.isFocused

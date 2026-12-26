@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.ui.components.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -98,7 +99,8 @@ fun SettingsScreen(
     val library by vm.library.info.collectAsStateWithLifecycle()
     val themes by vm.themes.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) { vm.refreshSettingsInfo(recheckRoot = true); onPauseOrDispose { } } // e.g. back from granting access
-    fun move(d: Int) { tabIndex = (tabIndex + d).mod(SettingsTab.entries.size) }
+    val ticks = rememberTicks()
+    fun move(d: Int) { tabIndex = (tabIndex + d).mod(SettingsTab.entries.size); ticks.move() }
     val currentFirst = remember { arrayOf(FocusRequester()) } // plain holder: not state, written during composition
 
     CompositionLocalProvider(LocalOverlayHost provides overlay) {

@@ -62,7 +62,7 @@ import io.cttech.lighthouse.system.PlayTime
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.ui.components.CoverCard
 import io.cttech.lighthouse.ui.components.fadingEdges
-import io.cttech.lighthouse.ui.components.rememberNavTick
+import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 
@@ -141,7 +141,7 @@ private fun ListRow(
     onOptions: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val tick = rememberNavTick()
+    val ticks = rememberTicks()
     val context = LocalContext.current
     Row(
         modifier
@@ -150,7 +150,7 @@ private fun ListRow(
             .clip(RoundedCornerShape(10.dp))
             .background(if (focused) Lh.colors.focus.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
             .onFocusChanged {
-                if (it.isFocused && !focused) { tick(); onFocused() }
+                if (it.isFocused && !focused) { ticks.focus(); onFocused() }
                 focused = it.isFocused
             }
             .semantics {

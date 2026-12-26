@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -401,6 +402,7 @@ private fun Description(
             .padding(top = 18.dp)
             .fillMaxWidth()
             .border(2.dp, if (focused) Lh.colors.focus.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
