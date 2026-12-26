@@ -5,6 +5,8 @@
     <!-- Lets the app drawer hand an app to the system uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The brightness slider. Off until the user allows it (Modify system settings). -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Play time: Usage access, granted by the user in Android settings. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- Cover art and game info (SteamGridDB, libretro, Steam store, Wikipedia), only when the user asks or turns it on. No analytics. -->

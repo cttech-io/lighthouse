@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -74,10 +75,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.input.pointer.pointerInput
 import io.cttech.lighthouse.system.hasBluetoothPermission
 import io.cttech.lighthouse.system.rememberBatteryState
 import io.cttech.lighthouse.system.rememberBluetoothState
+import io.cttech.lighthouse.system.rememberBrightness
 import io.cttech.lighthouse.system.rememberVolume
 import io.cttech.lighthouse.system.rememberWifiState
 
@@ -337,13 +343,40 @@ private fun VolumePanel(first: FocusRequester) {
     val context = LocalContext.current
     val settings = LocalAppSettings.current
     val (vol, control) = rememberVolume()
-    PanelTitle("Sound")
-    VolumeSlider(vol.level, vol.max, vol.muted, Modifier.focusRequester(first), onStep = control::step, onSet = control::set)
+    PanelTitle("Sound and brightness")
+    LevelSlider(
+        "Media volume", if (vol.muted) "Muted" else "${vol.level} / ${vol.max}",
+        position = if (vol.muted || vol.max == 0) 0f else vol.level / vol.max.toFloat(),
+        Modifier.focusRequester(first),
+        onStep = { up -> control.step(if (up) 1 else -1) }, onSet = { control.set((it * vol.max).roundToInt()) },
+    )
+    BrightnessSection()
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PillButton(if (vol.muted) "Unmute" else "Mute") { control.toggleMute() }
         PillButton("Haptics: ${if (settings.hapticsEnabled) "on" else "off"}") { settings.setHaptics(!settings.hapticsEnabled) }
     }
     PillButton("All volume controls") { context.openFirst(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS) }
+}
+
+@Composable
+private fun BrightnessSection() {
+    val scope = rememberCoroutineScope()
+    val (brightness, control, refresh) = rememberBrightness()
+    val slider = remember { FocusRequester() }
+    var asked by remember { mutableStateOf(false) }
+    // The button goes away once it's allowed, so focus moves to the slider that takes its place.
+    LaunchedEffect(brightness.allowed) {
+        if (brightness.allowed && asked) { asked = false; withFrameNanos { }; runCatching { slider.requestFocus() } }
+    }
+    if (!brightness.allowed) {
+        StatusLine("To change the screen brightness, Lighthouse needs Android's \"Modify system settings\" permission.")
+        PillButton("Allow brightness control") { asked = true; scope.launch { control.allow(); refresh() } }
+        return
+    }
+    LevelSlider("Brightness", "${(brightness.position * 100).roundToInt()}%", brightness.position, Modifier.focusRequester(slider), onStep = control::step, onSet = control::set)
+    brightness.adaptive?.let { on ->
+        PillButton("Adaptive brightness: ${if (on) "on" else "off"}") { control.setAdaptive(!on) }
+    }
 }
 
 @Composable
@@ -376,50 +409,55 @@ private fun formatDuration(ms: Long): String {
     return if (mins >= 60) "${mins / 60} h ${mins % 60} m" else "$mins min"
 }
 
-/** Focusable slider: D-pad left/right steps media volume; touch drags or taps to any level. */
+/**
+ * Focusable slider: D-pad left/right steps it; touch drags or taps to any place. [position] and what [onSet] gets run
+ * from 0 to 1; [value] is how it's written ("8 / 15", "60%").
+ */
 @Composable
-private fun VolumeSlider(level: Int, max: Int, muted: Boolean, modifier: Modifier, onStep: (Int) -> Unit, onSet: (Int) -> Unit) {
+private fun LevelSlider(label: String, value: String, position: Float, modifier: Modifier = Modifier, onStep: (up: Boolean) -> Unit, onSet: (Float) -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val set by rememberUpdatedState(onSet)
     Column(modifier
         .fillMaxWidth()
         .onFocusChanged { focused = it.isFocused }
         .onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
             when (e.key) {
-                Key.DirectionLeft -> { onStep(-1); true }
-                Key.DirectionRight -> { onStep(+1); true }
+                Key.DirectionLeft -> { onStep(false); true }
+                Key.DirectionRight -> { onStep(true); true }
                 else -> false
             }
+        }
+        .semantics(mergeDescendants = true) {
+            progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+            setProgress { set(it.coerceIn(0f, 1f)); true }
         }
         .focusable(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Media volume", color = Lh.colors.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Text(if (muted) "Muted" else "$level / $max", color = Lh.colors.textMuted, fontSize = 14.sp)
+            Text(label, color = Lh.colors.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(value, color = Lh.colors.textMuted, fontSize = 14.sp)
         }
         Spacer(Modifier.height(10.dp))
-        val frac = if (muted || max == 0) 0f else level / max.toFloat()
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .height(28.dp) // generous touch target around a thin track
-                .pointerInput(max) {
-                    fun toLevel(x: Float) = ((x / size.width) * max).roundToInt().coerceIn(0, max)
-                    detectTapGestures { onSet(toLevel(it.x)) }
-                }
-                .pointerInput(max) {
-                    fun toLevel(x: Float) = ((x / size.width) * max).roundToInt().coerceIn(0, max)
-                    detectHorizontalDragGestures(onDragStart = { onSet(toLevel(it.x)) }) { change, _ -> onSet(toLevel(change.position.x)) }
+                .pointerInput(Unit) { detectTapGestures { set((it.x / size.width).coerceIn(0f, 1f)) } }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(onDragStart = { set((it.x / size.width).coerceIn(0f, 1f)) }) { change, _ ->
+                        set((change.position.x / size.width).coerceIn(0f, 1f))
+                    }
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
             val track = if (focused) 10.dp else 8.dp
             Box(Modifier.fillMaxWidth().height(track).clip(RoundedCornerShape(50)).background(Lh.colors.text.copy(alpha = 0.14f)))
-            Box(Modifier.fillMaxWidth(frac).height(track).clip(RoundedCornerShape(50)).background(if (focused) Color.White else Lh.colors.accent))
+            Box(Modifier.fillMaxWidth(position).height(track).clip(RoundedCornerShape(50)).background(if (focused) Color.White else Lh.colors.accent))
             val thumb = 22.dp
             Box(
                 Modifier
-                    .offset(x = (maxWidth - thumb) * frac)
+                    .offset(x = (maxWidth - thumb) * position)
                     .size(thumb)
                     .clip(CircleShape)
                     .background(Color.White),
@@ -427,7 +465,7 @@ private fun VolumeSlider(level: Int, max: Int, muted: Boolean, modifier: Modifie
         }
         if (focused) {
             Spacer(Modifier.height(4.dp))
-            Text("◀ ▶ to adjust", color = Lh.colors.textMuted, fontSize = 12.sp)
+            Text("◀ ▶ to adjust", color = Lh.colors.textMuted, fontSize = 12.sp, modifier = Modifier.clearAndSetSemantics {})
         }
     }
 }

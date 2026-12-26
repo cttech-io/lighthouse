@@ -112,6 +112,12 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val rootFocus = remember { FocusRequester() }
     var openPanel by remember { mutableStateOf<QuickPanel?>(null) }
     val panelIcons = remember { QuickPanel.entries.associateWith { FocusRequester() } }
+    // Back to the icon that opened a panel, like a console's quick menu. Once the panel is gone: it keeps focus to itself.
+    var closedPanel by remember { mutableStateOf<QuickPanel?>(null) }
+    LaunchedEffect(closedPanel) {
+        closedPanel?.let { runCatching { panelIcons.getValue(it).requestFocus() } }
+        closedPanel = null
+    }
     val (btEpoch, bumpBt) = rememberBtEpoch()
     val requestBt = rememberBluetoothPermissionRequest(onResult = bumpBt)
     val launchIssue by vm.launchIssue.collectAsStateWithLifecycle()
@@ -313,8 +319,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
         openPanel?.let { panel ->
             QuickSettingsPanel(panel, btEpoch, onBtPermission = requestBt) {
                 openPanel = null
-                // Back to the icon that opened it, like a console's quick menu.
-                runCatching { panelIcons.getValue(panel).requestFocus() }
+                closedPanel = panel
             }
         }
         CoverJobPill(coverJob, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 52.dp))
