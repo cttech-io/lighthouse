@@ -191,7 +191,7 @@ enum class MenuIcon(internal val data: String, internal val filled: Boolean = fa
 }
 
 @Composable
-private fun MenuGlyph(icon: MenuIcon, tint: Color, size: Int = 20) {
+internal fun MenuGlyph(icon: MenuIcon, tint: Color, size: Int = 20) {
     val path = remember(icon) { PathParser().parsePathString(icon.data).toPath() }
     Canvas(Modifier.size(size.dp)) {
         scale(this.size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
