@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.silentWhen
+import androidx.compose.ui.platform.LocalWindowInfo
+import io.cttech.lighthouse.ui.components.textScale
 import io.cttech.lighthouse.ui.components.MenuDivider
 import io.cttech.lighthouse.ui.components.MenuIcon
 import io.cttech.lighthouse.ui.components.MenuRow
@@ -126,7 +129,7 @@ fun AppDrawer(hiddenState: (String) -> Boolean?, onSetHidden: (String, Boolean) 
                 if (menuFor == null && e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Escape)) { onClose(); true } else false
             },
     ) {
-        Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = HintBarHeight), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.silentWhen(menuFor != null).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = HintBarHeight), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("All apps", color = Lh.colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 ControllerTextField(
@@ -137,8 +140,10 @@ fun AppDrawer(hiddenState: (String) -> Boolean?, onSetHidden: (String, Boolean) 
                 )
                 Text(if (shown.size == 1) "1 app" else "${shown.size} apps", color = Lh.colors.textMuted, fontSize = 14.sp)
             }
+            // Eight across, fewer when text is large, so names aren't broken in the middle of a word.
+            val wide = 72.dp * textScale().coerceAtLeast(1f)
             LazyVerticalGrid(
-                columns = GridCells.Fixed(8),
+                columns = GridCells.Fixed((LocalWindowInfo.current.containerDpSize.width / wide).toInt().coerceIn(3, 8)),
                 contentPadding = PaddingValues(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

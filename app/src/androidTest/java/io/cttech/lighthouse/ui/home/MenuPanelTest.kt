@@ -1,5 +1,11 @@
 package io.cttech.lighthouse.ui.home
 
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,5 +119,27 @@ class MenuPanelTest {
         press(Key.ButtonA)
         press(Key.ButtonB)
         assertEquals(listOf("Disc 38", "close"), log)
+    }
+
+    @Test
+    fun talkBackFindsANamedField_andNothingWithoutAName() {
+        show { CollectionsPicker(game, emptyList(), onToggle = {}, onCreate = {}, onBack = {}, onClose = { log += "close" }) }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription("New collection")).fetchSemanticsNodes().isNotEmpty() }
+
+        val nameless = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter {
+            it.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty() && it.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty()
+        }
+        assertEquals(emptyList<Any>(), nameless)
+    }
+
+    @Test
+    fun aTapBesideThePanelClosesIt_oneOnItDoesNot() {
+        show { Options() }
+        waitForFocusOn("Play")
+
+        compose.onNodeWithText("Some Game").performTouchInput { click() }
+        assertEquals(emptyList<String>(), log)
+        compose.onRoot().performTouchInput { click(centerLeft.copy(x = 5f)) }
+        assertEquals(listOf("close"), log)
     }
 }

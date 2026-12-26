@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.silentWhen
 import io.cttech.lighthouse.ui.components.LocalHintHost
 import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.layout.widthIn
@@ -35,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -101,7 +101,7 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
                 }
                 .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Escape)) { back(); true } else false },
         ) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.silentWhen(overlay.content != null).fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     // All seven steps fit from ~1100dp; smaller screens show "Step 2 of 7 · Your games".
                     val all = maxWidth >= 1100.dp
@@ -171,6 +171,7 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
                                     Title("Look & buttons")
                                     ThemeSection(themes, firstMod)
                                     FontRow()
+                                    TextSizeRow()
                                     ShelfSection()
                                     ButtonLayoutRow()
                                 }

@@ -1,23 +1,21 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.onTap
 import io.cttech.lighthouse.ui.components.popupWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import io.cttech.lighthouse.ui.components.trapFocus
 import io.cttech.lighthouse.theme.Lh
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -72,7 +70,7 @@ fun LaunchIssueDialog(
             .fillMaxSize()
             .trapFocus() // D-pad can't wander behind the pop-up
             .background(Color.Black.copy(alpha = 0.72f))
-            .clickable(indication = null, interactionSource = null, onClick = onDismiss) // tap outside closes
+            .onTap(onDismiss) // tap outside closes
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Back || e.key == Key.Escape)) { onDismiss(); true } else false
             },
@@ -82,7 +80,7 @@ fun LaunchIssueDialog(
             Modifier
                 .popupWidth(600.dp)
                 .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                .clickable(indication = null, interactionSource = null) {}
+                .onTap {}
                 .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

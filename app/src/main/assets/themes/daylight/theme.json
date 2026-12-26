@@ -1,0 +1,21 @@
+{
+  "id": "daylight",
+  "name": "Daylight",
+  "author": "Lighthouse",
+  "version": 1,
+  "font": "inter",
+  "colors": {
+    "background": "#F1F4F9",
+    "surface": "#FFFFFF",
+    "accent": "#1F6FEB",
+    "text": "#10151E",
+    "textMuted": "#3F495C",
+    "focus": "#0B57D0"
+  },
+  "cover": {
+    "cornerRadius": 10,
+    "focusScale": 1.06
+  },
+  "scrim": 0,
+  "backgrounds": {}
+}

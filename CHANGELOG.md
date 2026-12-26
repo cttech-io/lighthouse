@@ -9,6 +9,8 @@
 - **Rename a game** from its options menu. The new name is shown and sorted by everywhere in Lighthouse; the file keeps its name, and "Use the original" undoes it.
 - **Write your own description** for games no database knows, such as ROM hacks: Details → Add description, then type or paste it. It shows on the details page and in List + Details, is kept when you delete downloaded game info, and is part of backups.
 - **Games on an SD card that's out stay where they are, greyed out**, on HOME, every layout and in Search, rather than leaving the shelves. Playing one says the card isn't in. If the same game is also on internal storage, that copy is shown. For a card that's gone for good, remove its folder in Settings → Library.
+- **Text size**, in Settings → Appearance: up to one and a half times, on top of Android's own font size. Menus, tiles and lists make room for it, on small screens too.
+- **Daylight**, a light theme. Your own themes can be light as well now: buttons, icons and highlights follow the theme's colours instead of always being white. Dimming a light theme's backgrounds makes them lighter.
 
 **Changed**
 - **New menus.** A game's options now slide in from the right, with its cover at the top, an icon for each option, and what's set now (emulator, collections) beside it. Collections, Rename, the emulator and disc lists, the app drawer's menu and the lists in Settings use the same panel. In Collections, Emulator and Rename, B goes back to the menu rather than closing it.
@@ -26,6 +28,10 @@
 - **The details page keeps its focus after Get game info.** The button went away when pressed, and the D-pad then did nothing until you pressed B.
 - **Play time counts when you go back to a game from recents.** It used to stop the first time you returned to Lighthouse. A game's time ends when its app starts another game, when you open that app by itself from the app drawer, or after a day.
 - **Turning haptics off and on again** in the top bar keeps your Light or Strong setting. It always went back to Normal.
+- **Easier to read:** the fainter text, and the text on tiles that are switched on, stand out more in every theme and with every accent colour.
+- **TalkBack** names text fields (search, new collection, API key), says what symbols such as ◀ ▶ do, reads search progress in the cover picker, and no longer wanders behind an open panel.
+- **A game's menu over Search** keeps Y, L1 and R1 to itself. They typed or changed the filter behind it.
+- **X and Y do nothing in menus that don't use them.** X chose the highlighted row and Y closed the menu.
 - **The Bluetooth icon stays visible when Bluetooth is off** and the status icons are highlighted. It was white on white, as were the unlit Wi-Fi bars.
 - **Closing Quick Settings goes back to its button**, rather than to the first game.
 - **The clock is right as soon as the device wakes.** It could show the old time for up to a minute.

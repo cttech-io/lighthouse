@@ -12,7 +12,7 @@ Choose a theme in **Settings → Appearance**.
 **Settings → Appearance → Your touches** changes any theme without writing a file:
 
 - **Wallpaper:** your own picture, from your photos or from images you put in **`Lighthouse/wallpapers/`** on any storage volume (pick those with the controller). Shown on HOME only or on every tab. The picture is copied into Lighthouse, so it stays if the card is removed, and it's included in backups.
-- **Dim backgrounds:** off to 75%, replacing the theme's `scrim`.
+- **Dim backgrounds:** off to 75%, replacing the theme's `scrim`. On a light theme it lightens them instead.
 - **Accent colour:** one of a set of colours, replacing the theme's `colors.accent`.
 
 They stay when you switch themes, like the font. **Save as a theme** writes the current theme with your touches (and your font) to `Lighthouse/themes/my-<theme>/`, with its images, and switches to it: a starting point for editing `theme.json` by hand, or for sharing.
@@ -53,10 +53,10 @@ They stay when you switch themes, like the font. **Save as a theme** writes the 
 | `colors.surface` | Panels and dialogs (quick settings, Settings, game options). |
 | `colors.accent` | Progress bars, the volume slider, selected-theme marker. |
 | `colors.text` / `textMuted` | Main and secondary text. |
-| `colors.focus` | The ring around the focused cover. |
+| `colors.focus` | The ring around the focused cover, and the highlighted button or menu row (its text is black or white, whichever reads better). |
 | `cover.cornerRadius` | Cover corner radius in dp (0–40). |
 | `cover.focusScale` | How much the focused cover grows (1.0–1.2). |
-| `scrim` | 0–0.9: black overlay on backgrounds, for readability. |
+| `scrim` | 0–0.9: overlay on backgrounds, for readability: black, or the `background` colour in a light theme. |
 | `font` | The interface font the theme is designed for (see below). Used while **Settings → Appearance → Font** is on "Theme's font". |
 | `platformTint` | 0–1: a glow of the current platform's colour over the top right of the background. Lets one image (`default`) give every platform tab its own look. Default 0. |
 | `platformGradient` | Views with no image fade from the platform's colour into `background`. `false` keeps them flat `background` (true black for OLED). Default `true`. |
@@ -66,7 +66,7 @@ They stay when you switch themes, like the font. **Save as a theme** writes the 
 
 **Fonts:** `system`, `inter`, `nunito`, `lexend`, `spacegrotesk`, `exo2`, `rajdhani`, `pixelify`. An unknown name is ignored.
 
-`colors.text` and `textMuted` are used for all of Lighthouse's own text, so keep them readable on `background` and `surface` (dark themes only for now: a few highlights, such as the focused button, are still drawn white). Text drawn on cover art stays white.
+`colors.text` and `textMuted` are used for all of Lighthouse's own text, so keep them readable on `background` and `surface`. A theme can be light: with a light `background`, use dark `text`, `textMuted` and `focus` colours and an `accent` that stands out on `surface` (see `daylight`). Text drawn on cover art stays white.
 
 All fields except `id` and `colors` are optional. Colours are `#RRGGBB` or `#AARRGGBB`.
 

@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.home
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.system.ButtonGlyphs
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -42,14 +44,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +109,7 @@ internal fun HomeDashboard(
     // Fixed above the rows rather than the first item of the list, so scrolling never leaves it cut in half.
     if (showStats) Text(
         statusLine,
-        color = Lh.colors.textMuted.copy(alpha = 0.8f),
+        color = Lh.colors.textMuted.copy(alpha = 0.85f),
         fontSize = 13.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -197,11 +197,12 @@ private fun PlatformTile(item: HomeItem.PlatformItem, modifier: Modifier, onFocu
     val accent = item.platform.accent
     Box(
         modifier
-            .size(width = 168.dp, height = 96.dp)
+            .widthIn(min = 168.dp)
+            .heightIn(min = 96.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))
             .background(Brush.linearGradient(listOf(lerp(accent, Color.Black, 0.35f), lerp(accent, Color.Black, 0.75f))))
-            .then(if (focused) Modifier.background(Color.White.copy(alpha = 0.08f)) else Modifier)
+            .border(3.dp, if (focused) Lh.colors.focus else Color.Transparent, RoundedCornerShape(12.dp))
             .onFocusChanged {
                 if (it.isFocused && !focused) {
                     ticks.focus()
@@ -214,11 +215,12 @@ private fun PlatformTile(item: HomeItem.PlatformItem, modifier: Modifier, onFocu
             .padding(14.dp),
     ) {
         Column {
-            Text(item.platform.tabLabel, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(item.platform.tabLabel, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (item.platform.id == PlatformCatalog.ANDROID) (if (item.count == 1) "1 app" else "${item.count} apps") else "${item.count} ${if (item.count == 1) "game" else "games"}",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 14.sp,
+                maxLines = 1,
             )
         }
     }

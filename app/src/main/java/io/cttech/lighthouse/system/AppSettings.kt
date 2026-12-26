@@ -27,6 +27,9 @@ enum class WifiNameSource { Auto, Location, Root, Off }
 
 enum class CardSize { Small, Medium, Large }
 
+/** Interface text size (Settings → Appearance), times Android's own. */
+enum class TextSize(val label: String, val scale: Float) { Normal("Normal", 1f), Large("Large", 1.15f), Larger("Larger", 1.3f), Largest("Largest", 1.5f) }
+
 /** HOME dashboard sections, default order. The first visible one gets the large covers. */
 val HOME_SECTIONS = listOf("favourites", "continue", "recent", "streaming", "moonlight", "platforms")
 
@@ -172,7 +175,7 @@ class AppSettings(context: Context) {
         prefs.edit().putString(KEY_WIFI_NAME, source.name).apply()
     }
 
-    /** Tailscale exit node offered in the Network panel, by its name in Tailscale. Empty = none offered. */
+    /** Tailscale exit node offered in Quick Settings, by its name in Tailscale. Empty = none offered. */
     var tailscaleExitNode by mutableStateOf(prefs.getString(KEY_TS_EXIT_NODE, "").orEmpty())
         private set
 
@@ -304,6 +307,14 @@ class AppSettings(context: Context) {
         updateWallpaperScope(io.cttech.lighthouse.theme.WallpaperScope.Everywhere)
         updateBackgroundDim(null)
         updateAccent(null)
+    }
+
+    var textSize by mutableStateOf(enumPref(KEY_TEXT_SIZE, TextSize.Normal))
+        private set
+
+    fun updateTextSize(size: TextSize) {
+        textSize = size
+        prefs.edit().putString(KEY_TEXT_SIZE, size.name).apply()
     }
 
     var cardSize by mutableStateOf(enumPref(KEY_CARD_SIZE, CardSize.Medium))
@@ -566,6 +577,7 @@ class AppSettings(context: Context) {
         const val KEY_TS_EXIT_NODE = "tailscale_exit_node"
         const val KEY_TS_EXIT_LAN = "tailscale_exit_node_lan"
         const val KEY_CARD_SIZE = "card_size"
+        const val KEY_TEXT_SIZE = "text_size"
         const val KEY_WALLPAPER = "wallpaper_file"
         const val KEY_WALLPAPER_SCOPE = "wallpaper_scope"
         const val KEY_DIM = "background_dim"
@@ -584,6 +596,7 @@ class AppSettings(context: Context) {
         private val BOOLEANS = setOf(KEY_SWAP_AB, KEY_ROOT, KEY_TS_EXIT_LAN, KEY_COVER_APPS, KEY_HOME_STATS, KEY_AUTO_BACKUP)
         private val SETS = setOf(KEY_HIDDEN_TABS, KEY_HOME_HIDDEN)
         private val STRINGS = setOf(
+            KEY_TEXT_SIZE,
             KEY_HAPTIC_STRENGTH, KEY_HAPTIC_LAST, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
             KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_GAME_TITLES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
             KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_ORDER,

@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.components
 
+import io.cttech.lighthouse.theme.inkOn
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Dp
@@ -22,7 +23,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.BatteryManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,7 +80,8 @@ fun TopBar(
         // Wide screens (the Portal is ~1067dp) get bigger tabs; small 4:3/square screens (RG405M ~430dp,
         // RG Cube ~480dp) get compact status icons and tighter spacing so the tabs keep room.
         val big = maxWidth >= 900.dp
-        val compact = maxWidth < 640.dp
+        val largeText = textScale() >= 1.3f
+        val compact = maxWidth < 640.dp * textScale().coerceIn(1f, 1.5f)
         val tabFont = if (big) 16.sp else 15.sp
         val tabPad = if (big) 14.dp else 12.dp
         Row(
@@ -94,7 +94,8 @@ fun TopBar(
                 ButtonGlyph("L1", decorative = true)
                 Spacer(Modifier.width(10.dp))
                 val listState = rememberLazyListState()
-                LaunchedEffect(selected) { listState.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
+                // With the tab before it in view, unless there may only be room for the one.
+                LaunchedEffect(selected, compact && largeText) { listState.animateScrollToItem(if (compact && largeText) selected else (selected - 1).coerceAtLeast(0)) }
                 LazyRow(
                     state = listState,
                     userScrollEnabled = false,
@@ -263,6 +264,7 @@ fun ButtonGlyph(button: String, round: Boolean = false, decorative: Boolean = fa
     val settings = LocalAppSettings.current
     val label = ButtonGlyphs.glyph(button, settings.glyphs, settings.swapAB)
     val circle = round && label.length == 1
+    val grow = textScale().coerceIn(1f, 1.5f) // the bars it sits in have no room for more
     Box(
         Modifier
             // Next to tabs or steps the glyph only says "this button moves along"; TalkBack has its own way to move.
@@ -270,12 +272,12 @@ fun ButtonGlyph(button: String, round: Boolean = false, decorative: Boolean = fa
                 if (decorative) Modifier.clearAndSetSemantics {}
                 else Modifier.semantics { contentDescription = "${ButtonGlyphs.spoken(button, settings.glyphs, settings.swapAB)} button" },
             )
-            .then(if (circle) Modifier.size(22.dp) else Modifier.height(22.dp))
-            .background(Color.White, if (circle) CircleShape else RoundedCornerShape(if (round) 11.dp else 6.dp))
+            .then(if (circle) Modifier.size(22.dp * grow) else Modifier.height(22.dp * grow))
+            .background(Lh.colors.text, if (circle) CircleShape else RoundedCornerShape(if (round) 11.dp else 6.dp))
             .padding(horizontal = if (circle) 0.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(label, color = inkOn(Lh.colors.text), fontSize = 11.sp * (grow / textScale()), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 

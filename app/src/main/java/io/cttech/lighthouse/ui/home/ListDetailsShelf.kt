@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.home
 
+import androidx.compose.foundation.layout.heightIn
+import io.cttech.lighthouse.ui.components.textScale
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,9 +149,10 @@ private fun ListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (focused) Lh.colors.focus.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
+            .border(2.dp, if (focused) Lh.colors.focus else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
             .onFocusChanged {
                 if (it.isFocused && !focused) { ticks.focus(); onFocused() }
                 focused = it.isFocused
@@ -190,7 +194,7 @@ private fun ListRow(
         Spacer(Modifier.width(12.dp))
         Text(
             game.title,
-            color = if (game.offline) Lh.colors.textMuted.copy(alpha = if (focused) 1f else 0.7f) else if (focused) Lh.colors.text else Lh.colors.text.copy(alpha = 0.82f),
+            color = if (game.offline) Lh.colors.textMuted.copy(alpha = if (focused) 1f else 0.85f) else if (focused) Lh.colors.text else Lh.colors.text.copy(alpha = 0.82f),
             fontSize = 16.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -218,6 +222,7 @@ private fun DetailsPane(
     val shown = info
     val platform = PlatformCatalog.byId(game.platformId)
     BoxWithConstraints(modifier.padding(start = if (compact) 8.dp else 16.dp, end = if (compact) 12.dp else 32.dp, top = 8.dp, bottom = 16.dp)) {
+        val paneWidth = maxWidth
         // At most half the pane's height tall, so the description has room below.
         val coverWidth = min(min(200.dp, maxHeight * 0.5f * (2f / 3f)), maxWidth * if (compact) 0.34f else 0.4f)
         Column {
@@ -247,10 +252,11 @@ private fun DetailsPane(
                             add("Play time" to (playedMs?.let(PlayTime::format) ?: if (lastPlayed != null) "Not measured" else "None yet"))
                             lastPlayed?.let { add("Last played" to date(it)) }
                         }.forEach { (label, value) ->
-                            Row {
-                                Text(label, color = Lh.colors.textMuted, fontSize = 13.sp, modifier = Modifier.width(if (compact) 64.dp else 88.dp))
-                                Text(value, color = Lh.colors.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            val name = @Composable { m: Modifier -> Text(label, color = Lh.colors.textMuted, fontSize = 13.sp, modifier = m) }
+                            val fact = @Composable { Text(value, color = Lh.colors.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            // Small screen and large text: no room side by side.
+                            if (textScale() >= 1.3f && paneWidth < 260.dp * textScale()) Column { name(Modifier); fact() }
+                            else Row { name(Modifier.width((if (compact) 64.dp else 88.dp) * textScale().coerceAtLeast(1f))); fact() }
                         }
                     }
                 }
@@ -266,7 +272,7 @@ private fun DetailsPane(
             } else if (infoKnown) {
                 Text(
                     "Start → Details for more about this game.",
-                    color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp),
+                    color = Lh.colors.textMuted.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp),
                 )
             }
         }

@@ -35,6 +35,7 @@ fun RenamePopup(game: Game, /** Null: back to the original name. */ onRename: (S
             value = name,
             onValueChange = { name = it },
             placeholder = game.lookupTitle,
+            name = "New name",
             editRequest = 1,
             modifier = Modifier.padding(bottom = 8.dp).focusRequester(first),
         )

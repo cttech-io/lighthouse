@@ -1,5 +1,8 @@
 package io.cttech.lighthouse.ui.components
 
+import io.cttech.lighthouse.theme.switchedOn
+import io.cttech.lighthouse.theme.button
+import io.cttech.lighthouse.theme.inkOn
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -188,7 +191,7 @@ private fun StatusButton(requester: FocusRequester, description: String, onClick
             .then(if (wide) Modifier.height(36.dp).padding(horizontal = 0.dp) else Modifier.size(if (LocalCompactChrome.current) 30.dp else 36.dp))
             .clip(if (wide) RoundedCornerShape(50) else CircleShape)
             .then(if (wide) Modifier.background(Color.Transparent).padding(horizontal = 0.dp) else Modifier)
-            .background(if (focused) Color.White else Color.Transparent)
+            .background(if (focused) Lh.colors.text else Color.Transparent)
             .focusRequester(requester)
             .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
@@ -196,7 +199,7 @@ private fun StatusButton(requester: FocusRequester, description: String, onClick
             .clickable(onClick = onClick)
             .then(if (wide) Modifier.padding(horizontal = 10.dp) else Modifier),
         contentAlignment = Alignment.Center,
-    ) { glyph(if (focused) Color.Black else Color.White) }
+    ) { glyph(if (focused) inkOn(Lh.colors.text) else Lh.colors.text) }
 }
 
 /**
@@ -223,7 +226,7 @@ fun QuickSettingsPanel(btEpoch: Int, onBtPermission: () -> Unit, onClose: () -> 
             .fillMaxSize()
             .trapFocus() // D-pad can't wander behind the pop-up
             .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(indication = null, interactionSource = null, onClick = onClose)
+            .onTap(onClose)
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Back || e.key == Key.Escape)) { back(); true } else false
             },
@@ -235,7 +238,7 @@ fun QuickSettingsPanel(btEpoch: Int, onBtPermission: () -> Unit, onClose: () -> 
                     .padding(top = 56.dp, end = 4.dp, bottom = HintBarHeight)
                     .popupWidth(380.dp)
                     .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                    .clickable(indication = null, interactionSource = null) {} // swallow taps inside
+                    .onTap {} // swallow taps inside
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(if (page == QuickPage.Main) 10.dp else 14.dp),
@@ -299,19 +302,20 @@ private fun MainPage(first: FocusRequester, from: QuickPage?, btEpoch: Int, onBt
         { m -> SwitchTile("Mute", if (vol.muted) "On" else "Off", vol.muted, m) { volume.toggleMute() } },
         { m -> SwitchTile("Haptics", if (settings.hapticsEnabled) "On" else "Off", settings.hapticsEnabled, m) { settings.toggleHaptics() } },
         if (battery.level >= 0) { m -> SwitchTile("Battery saver", if (battery.powerSave) "On" else "Off", battery.powerSave, m.startIf(from == QuickPage.Battery), page(QuickPage.Battery), toggleSaver) } else null,
-        brightness.adaptive?.takeIf { brightness.allowed }?.let { on -> { m -> SwitchTile("Adaptive brightness", if (on) "On" else "Off", on, m) { control.setAdaptive(!on) } } },
+        brightness.adaptive?.takeIf { brightness.allowed }?.let { on -> { m -> SwitchTile("Auto brightness", if (on) "On" else "Off", on, m) { control.setAdaptive(!on) } } },
         if (tailscale.state.installed) { m -> SwitchTile("Tailscale", tailscale.label, tailscale.state.connected, m.startIf(from == QuickPage.Tailscale), page(QuickPage.Tailscale), tailscale::toggle) } else null,
     )
     Pairs(tiles) { tile, m -> tile(m) }
 }
 
-/** [items] in rows of two, each as wide as the other. */
+/** [items] in rows of two, each as wide as the other; one to a row when text is large, or the labels are cut short. */
 @Composable
 private fun <T> Pairs(items: List<T>, item: @Composable (T, Modifier) -> Unit) {
-    items.chunked(2).forEach { row ->
+    val columns = if (textScale() >= 1.3f) 1 else 2
+    items.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { item(it, Modifier.weight(1f)) }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
+            if (row.size < columns) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -322,7 +326,7 @@ private fun SwitchTile(label: String, state: String, on: Boolean, modifier: Modi
     val ticks = rememberTicks()
     val onToggle = { onSwitch(); ticks.press() }
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color.Black else Color.White
+    val ink = if (focused) inkOn(Lh.colors.focus) else Lh.colors.text
     Row(
         modifier
             .clearAndSetSemantics {
@@ -331,7 +335,7 @@ private fun SwitchTile(label: String, state: String, on: Boolean, modifier: Modi
             }
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (focused) Color.White else if (on) Lh.colors.accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.10f))
+            .background(if (focused) Lh.colors.focus else if (on) Lh.colors.switchedOn else Lh.colors.button)
             .more(onMore)
             .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
@@ -341,7 +345,7 @@ private fun SwitchTile(label: String, state: String, on: Boolean, modifier: Modi
     ) {
         Column(Modifier.weight(1f).padding(start = 14.dp, end = if (onMore == null) 14.dp else 0.dp, top = 7.dp, bottom = 7.dp)) {
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(state, color = ink.copy(alpha = if (focused) 0.65f else 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(state, color = ink.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         onMore?.let { MoreArrow(ink.copy(alpha = 0.75f), Modifier.fillMaxHeight(), it) }
     }
@@ -601,14 +605,14 @@ private fun LevelSlider(
         ) {
             val track = if (focused) 10.dp else 8.dp
             Box(Modifier.fillMaxWidth().height(track).clip(RoundedCornerShape(50)).background(Lh.colors.text.copy(alpha = 0.14f)))
-            Box(Modifier.fillMaxWidth(position).height(track).clip(RoundedCornerShape(50)).background(if (focused) Color.White else Lh.colors.accent))
+            Box(Modifier.fillMaxWidth(position).height(track).clip(RoundedCornerShape(50)).background(if (focused) Lh.colors.text else Lh.colors.accent))
             val thumb = 22.dp
             Box(
                 Modifier
                     .offset(x = (maxWidth - thumb) * position)
                     .size(thumb)
                     .clip(CircleShape)
-                    .background(Color.White),
+                    .background(Lh.colors.text),
             )
         }
         if (focused) {
@@ -627,23 +631,26 @@ private fun PanelSubtitle(text: String) = Text(text, color = Lh.colors.text, fon
 @Composable
 private fun StatusLine(text: String, color: Color = Lh.colors.textMuted) = Text(text, color = color, fontSize = 15.sp, lineHeight = 20.sp)
 
-/** [switch]: it turns something on or off, which can be felt. */
+/** [switch]: it turns something on or off, which can be felt. [says]: what TalkBack reads when [label] is a symbol. */
 @Composable
-fun PillButton(label: String, modifier: Modifier = Modifier, switch: Boolean = false, onClick: () -> Unit) {
+fun PillButton(label: String, modifier: Modifier = Modifier, switch: Boolean = false, says: String? = null, onClick: () -> Unit) {
     val ticks = rememberTicks()
     val act = { onClick(); if (switch) ticks.press() }
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Lh.colors.focus else Lh.colors.button)
             .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { act(); true } else false }
-            .clickable(onClick = act)
+            .clickable(role = Role.Button, onClick = act)
             .padding(horizontal = 18.dp, vertical = 9.dp),
     ) {
-        Text(label, color = if (focused) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            label, color = if (focused) inkOn(Lh.colors.focus) else Lh.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = if (says != null) Modifier.clearAndSetSemantics { contentDescription = says } else Modifier,
+        )
     }
 }
 

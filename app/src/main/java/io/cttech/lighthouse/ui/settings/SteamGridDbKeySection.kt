@@ -1,9 +1,11 @@
 package io.cttech.lighthouse.ui.settings
 
+import androidx.compose.ui.semantics.liveRegion
+import io.cttech.lighthouse.ui.components.onTap
+import io.cttech.lighthouse.theme.readableOn
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +71,7 @@ internal fun SteamGridDbKeySection(testKey: suspend (String) -> Boolean) {
         value = settings.steamGridDbKey,
         onValueChange = { settings.updateSteamGridDbKey(it.trim()) },
         placeholder = "Not set: press A to enter",
+        name = "SteamGridDB API key",
         // Down goes to the first button; the geometric search picked the last one under the wide field.
         modifier = Modifier.focusProperties { down = phoneButton },
         secret = true,
@@ -98,7 +101,7 @@ internal fun SteamGridDbKeySection(testKey: suspend (String) -> Boolean) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
-        keyResult?.let { Text(it, color = if (it.startsWith("✓")) Color(0xFF5BD68A) else Lh.colors.textMuted, fontSize = 15.sp) }
+        keyResult?.let { Text(it, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = if (it.startsWith("✓")) Color(0xFF5BD68A).readableOn(Lh.colors.background, 4.5f) else Lh.colors.textMuted, fontSize = 15.sp) }
     }
     Note("Free from steamgriddb.com → sign in → Preferences → API. Easiest: \"Send from phone\" and paste it there. Without a key, Lighthouse uses libretro box art only.")
 }
@@ -128,14 +131,14 @@ private fun KeyFromPhoneDialog(onKey: (String) -> Unit, onClose: () -> Unit) {
             .fillMaxSize()
             .trapFocus()
             .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(indication = null, interactionSource = null, onClick = onClose)
+            .onTap(onClose)
             .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Escape)) { onClose(); true } else false },
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
                 .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                .clickable(indication = null, interactionSource = null) {}
+                .onTap {}
                 .padding(24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalAlignment = Alignment.CenterVertically,

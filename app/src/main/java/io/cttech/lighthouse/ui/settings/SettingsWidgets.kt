@@ -96,7 +96,7 @@ internal fun SectionTitle(title: String) {
     Spacer(Modifier.height(8.dp))
     // Read as written, not letter by letter as all-caps can be, and a heading so TalkBack can jump between sections.
     Text(
-        title.uppercase(), color = Lh.colors.textMuted.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        title.uppercase(), color = Lh.colors.textMuted.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
         modifier = Modifier.clearAndSetSemantics { contentDescription = title; heading() },
     )
 }
