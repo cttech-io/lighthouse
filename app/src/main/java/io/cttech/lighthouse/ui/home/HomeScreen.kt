@@ -1,5 +1,7 @@
 package io.cttech.lighthouse.ui.home
 
+import androidx.compose.runtime.DisposableEffect
+import io.cttech.lighthouse.ui.components.gamePicture
 import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.liveRegion
@@ -76,8 +78,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.model.HomeLayout
 import io.cttech.lighthouse.model.HomeTab
-import io.cttech.lighthouse.ui.components.ProvideHints
-import io.cttech.lighthouse.ui.components.popupHints
 import io.cttech.lighthouse.ui.components.CoverCard
 import io.cttech.lighthouse.ui.components.fadingEdges
 import io.cttech.lighthouse.ui.components.QuickSettingsButton
@@ -125,6 +125,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val optionsFor by vm.optionsFor.collectAsStateWithLifecycle()
     val playTime by vm.playTime.collectAsStateWithLifecycle()
     val pickerFor by vm.covers.pickerFor.collectAsStateWithLifecycle()
+    var optionsStart by remember { mutableStateOf(OptionsRow.Play) }
     val collectionsFor by vm.collectionsFor.collectAsStateWithLifecycle()
     val renameFor by vm.renameFor.collectAsStateWithLifecycle()
     val discsFor by vm.discsFor.collectAsStateWithLifecycle()
@@ -355,7 +356,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     onClose = { vm.closeDetails(); refocusToken++ },
                 )
             }
+            // B on one of the menu's own panels: back to the menu, on the row that opened it.
+            fun backToOptions(g: Game, row: OptionsRow) { optionsStart = row; vm.openOptions(g) }
             optionsFor?.let { g ->
+                DisposableEffect(g.key) { onDispose { optionsStart = OptionsRow.Play } }
                 GameOptionsSheet(
                     game = g,
                     isFavourite = g.key in state.favourites,
@@ -367,9 +371,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     collectionCount = state.collections.count { g.key in it.keys },
                     onCollections = { vm.openCollections(g) },
                     // Read here, so a choice made in its pop-up shows when the menu is opened again.
-                    emulatorLabel = remember(g.key, settings.gameEmulators, settings.emulatorChoice) { vm.emulatorChoices(g) }?.let { c ->
-                        if (c.chosen != null) "Emulator: ${c.active.displayName}" else "Emulator: ${c.active.displayName} (platform's)"
+                    emulator = remember(g.key, settings.gameEmulators, settings.emulatorChoice) { vm.emulatorChoices(g) }?.let { c ->
+                        c.active.displayName
                     },
+                    startOn = optionsStart,
                     onEmulator = { vm.openEmulatorPicker(g) },
                     onToggleCountsAsGame = { vm.toggleCountsAsGame(g) },
                     onRename = { vm.openRename(g) },
@@ -401,6 +406,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                             refocusToken++
                         }
                     },
+                    onBack = { vm.closeRename(); backToOptions(g, OptionsRow.Rename) },
                     onClose = { vm.closeRename(); refocusToken++ },
                 )
             }
@@ -410,6 +416,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     collections = state.collections,
                     onToggle = { id -> vm.toggleInCollection(id, g) },
                     onCreate = { name -> vm.createCollection(name, g) },
+                    onBack = { vm.closeCollections(); backToOptions(g, OptionsRow.Collections) },
                     onClose = { vm.closeCollections(); refocusToken++ },
                 )
             }
@@ -419,15 +426,17 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     // Nothing left to choose between (an emulator was uninstalled): close instead of showing one option.
                     LaunchedEffect(Unit) { vm.closeEmulatorPicker(); refocusToken++ }
                 } else {
-                    ProvideHints(popupHints()) { if (it == "B") { vm.closeEmulatorPicker(); refocusToken++ } }
                     // null: the platform's emulator, so the game follows Settings → Emulators again.
                     io.cttech.lighthouse.ui.settings.OptionPicker(
-                        title = "${g.title}: emulator",
+                        title = "Emulator",
+                        lines = listOf(g.title),
+                        picture = gamePicture(g, small = true),
                         options = listOf<io.cttech.lighthouse.launch.LaunchProfile?>(null) + choices.installed,
                         selected = choices.chosen,
                         label = { it?.displayName ?: "Platform's emulator (${choices.platformDefault.displayName})" },
                         detail = { if (it == null) "Follows Settings → Emulators" else null },
                         onPick = { vm.setGameEmulator(g, it?.id); vm.closeEmulatorPicker(); refocusToken++ },
+                        onBack = { vm.closeEmulatorPicker(); backToOptions(g, OptionsRow.Emulator) },
                         onClose = { vm.closeEmulatorPicker(); refocusToken++ },
                     )
                 }
@@ -435,9 +444,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             discsFor?.let { choice ->
                 // Opened from a details page: focus goes back to its Play button, not to the shelf behind.
                 fun close() { vm.closeDiscs(); if (detailsFor == null) refocusToken++ }
-                ProvideHints(popupHints()) { if (it == "B") close() }
                 io.cttech.lighthouse.ui.settings.OptionPicker(
-                    title = "${choice.game.title}: which disc?",
+                    title = "Which disc?",
+                    lines = listOf(choice.game.title),
+                    picture = gamePicture(choice.game, small = true),
                     options = choice.discs,
                     selected = choice.last,
                     label = { it.label },

@@ -1,5 +1,10 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.MenuDivider
+import io.cttech.lighthouse.ui.components.MenuIcon
+import io.cttech.lighthouse.ui.components.MenuRow
+import io.cttech.lighthouse.ui.components.AppPicture
+import io.cttech.lighthouse.ui.components.SidePanel
 import io.cttech.lighthouse.ui.components.tickOnFocus
 import androidx.compose.foundation.layout.widthIn
 import io.cttech.lighthouse.system.ButtonGlyphs
@@ -27,9 +32,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -53,7 +55,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -71,13 +72,10 @@ import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.ui.components.ControllerTextField
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.cttech.lighthouse.ui.components.FocusOnAppear
-import io.cttech.lighthouse.ui.components.PillButton
-import io.cttech.lighthouse.ui.components.popupWidth
 import io.cttech.lighthouse.ui.components.rememberAppIcon
 import io.cttech.lighthouse.ui.components.trapFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import io.cttech.lighthouse.ui.components.popupHints
 import io.cttech.lighthouse.ui.components.ProvideHints
 import io.cttech.lighthouse.ui.components.HintBarHeight
 
@@ -177,43 +175,19 @@ private fun AppMenu(app: DrawerApp, hidden: Boolean?, onOpen: () -> Unit, onSetH
     val first = remember { FocusRequester() }
     var opened by remember { mutableStateOf(false) }
     val canUninstall = remember(app.packageName) { isUninstallable(context, app.packageName) }
-    ProvideHints(popupHints()) { if (it == "B") onClose() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .trapFocus()
-            .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(indication = null, interactionSource = null, onClick = onClose)
-            .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.ButtonB, Key.Escape, Key.ButtonStart)) { onClose(); true } else false
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .popupWidth(420.dp)
-                .padding(vertical = 12.dp)
-                .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                .clickable(indication = null, interactionSource = null) {}
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(app.label, color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.semantics { heading() })
-            // Same full-width rows as the game menu.
-            val row = Modifier.fillMaxWidth()
-            PillButton("Open", row.focusRequester(first).onFocusChanged { if (it.isFocused) opened = true }, onClick = onOpen)
-            PillButton("App info", row) {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }
-                onClose()
-            }
-            if (canUninstall) PillButton("Uninstall", row) { // Android asks to confirm, then it runs in the background
-                io.cttech.lighthouse.system.Uninstaller.start(context, app.packageName, app.label)
-                onClose()
-            }
-            if (hidden != null) PillButton(if (hidden) "Unhide in Lighthouse" else "Hide from Lighthouse", row) { onSetHidden(!hidden) }
+    SidePanel(app.label, picture = { AppPicture(app.packageName) }, startCloses = true, onClose = onClose) {
+        MenuRow(MenuIcon.Play, "Open", Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) opened = true }, onClick = onOpen)
+        MenuRow(MenuIcon.Info, "App info") {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            onClose()
+        }
+        if (canUninstall || hidden != null) MenuDivider()
+        if (hidden != null) MenuRow(if (hidden) MenuIcon.Show else MenuIcon.Hide, if (hidden) "Unhide in Lighthouse" else "Hide from Lighthouse") { onSetHidden(!hidden) }
+        if (canUninstall) MenuRow(MenuIcon.Remove, "Uninstall", quiet = true) { // Android asks to confirm, then it runs in the background
+            io.cttech.lighthouse.system.Uninstaller.start(context, app.packageName, app.label)
+            onClose()
         }
     }
     // The grid tile that opened the menu still holds focus on the first frames, and requestFocus() then returns

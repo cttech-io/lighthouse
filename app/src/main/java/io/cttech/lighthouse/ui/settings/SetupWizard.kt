@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.LocalHintHost
 import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,7 +83,7 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
     fun next() { if (step < last) step++ else finish() }
     androidx.activity.compose.BackHandler { back() } // as the home app, Back never leaves setup
 
-    CompositionLocalProvider(LocalOverlayHost provides overlay) {
+    CompositionLocalProvider(LocalOverlayHost provides overlay, LocalHintHost provides null) {
         Box(
             Modifier
                 .fillMaxSize()

@@ -1,5 +1,11 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.ConfirmMenuRow
+import io.cttech.lighthouse.ui.components.MenuDivider
+import io.cttech.lighthouse.ui.components.MenuIcon
+import io.cttech.lighthouse.ui.components.MenuRow
+import io.cttech.lighthouse.ui.components.gamePicture
+import io.cttech.lighthouse.ui.components.SidePanel
 import io.cttech.lighthouse.ui.components.tickOnFocus
 import androidx.compose.foundation.layout.widthIn
 import io.cttech.lighthouse.ui.components.popupWidth
@@ -22,16 +28,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +51,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -59,7 +60,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -70,8 +70,6 @@ import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.ui.components.ControllerTextField
 import io.cttech.lighthouse.ui.components.PillButton
 import io.cttech.lighthouse.ui.components.ConfirmPillButton
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import io.cttech.lighthouse.ui.components.FocusOnAppear
 import kotlinx.coroutines.launch
 import io.cttech.lighthouse.ui.components.popupHints
@@ -236,7 +234,10 @@ private fun GridChoice(grid: SteamGridDb.Grid, modifier: Modifier, label: String
     }
 }
 
-/** Start / long-press on a game: quick actions. B closes. */
+/** The rows of the game menu that open a panel of their own, and [Play], where it starts. */
+enum class OptionsRow { Play, Collections, Emulator, Rename }
+
+/** Start / long-press on a game: quick actions, in a panel at the side. B closes. */
 @Composable
 fun GameOptionsSheet(
     game: Game,
@@ -252,60 +253,48 @@ fun GameOptionsSheet(
     /** How many of the user's collections it's in, for the Collections row. */
     collectionCount: Int,
     onCollections: () -> Unit,
-    /** The Emulator row's text; null hides it (fewer than two emulators installed for the platform). */
-    emulatorLabel: String?,
+    /** The emulator it opens in; null hides the row (fewer than two installed for the platform). */
+    emulator: String?,
     onEmulator: () -> Unit,
     onToggleCountsAsGame: () -> Unit,
     onRename: () -> Unit,
     onHide: () -> Unit,
     onClose: () -> Unit,
+    /** The row to start on: the one whose panel was just left with B. */
+    startOn: OptionsRow = OptionsRow.Play,
 ) {
     val first = remember { FocusRequester() }
-    ProvideHints(popupHints()) { if (it == "B") onClose() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .trapFocus() // D-pad can't wander behind the pop-up
-            .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(indication = null, interactionSource = null, onClick = onClose) // tap outside closes
-            .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.ButtonB, Key.Escape, Key.ButtonStart)) { onClose(); true } else false
-            },
-        contentAlignment = Alignment.Center,
+    // The Emulator row can go away while its panel is open (an emulator was uninstalled).
+    val start = if (startOn == OptionsRow.Emulator && emulator == null) OptionsRow.Play else startOn
+    fun Modifier.startIf(row: OptionsRow) = if (row == start) focusRequester(first) else this
+    SidePanel(
+        title = game.title,
+        lines = listOfNotNull(
+            listOfNotNull(game.subtitle, game.year?.toString()).joinToString(" · ").ifEmpty { null },
+            playedMs?.let { "Played ${io.cttech.lighthouse.system.PlayTime.format(it)}" },
+        ),
+        picture = gamePicture(game),
+        startCloses = true,
+        onClose = onClose,
     ) {
-        Column(
-            Modifier
-                .popupWidth(420.dp)
-                .padding(vertical = 12.dp)
-                .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                .clickable(indication = null, interactionSource = null) {} // taps inside don't close
-                .verticalScroll(rememberScrollState()) // small screens: focus scrolls it to the last button
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(game.title, color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.semantics { heading() })
-            game.subtitle?.let { Text(it, color = Lh.colors.textMuted, fontSize = 14.sp) }
-            playedMs?.let { Text("Played ${io.cttech.lighthouse.system.PlayTime.format(it)}", color = Lh.colors.textMuted, fontSize = 14.sp) }
-            // Full-width rows read as a menu (and keep a steady focus target); Hide/Remove sits apart at the bottom.
-            val row = Modifier.fillMaxWidth()
-            PillButton("Play", row.focusRequester(first)) { onClose(); onPlay() }
-            PillButton("Details", row, onClick = onDetails)
-            PillButton(if (isFavourite) "Remove from favourites" else "Add to favourites", row) { onToggleFavourite(); onClose() }
-            onMoveInFavourites?.let { PillButton("Move in Favourites", row, onClick = it) }
-            PillButton(
-                when (collectionCount) { 0 -> "Add to a collection"; 1 -> "Collections: in 1"; else -> "Collections: in $collectionCount" },
-                row, onClick = onCollections,
-            )
-            emulatorLabel?.let { PillButton(it, row, onClick = onEmulator) }
-            PillButton("Rename", row, onClick = onRename)
-            // Apps only: ROMs are always games. Decides whether it appears in Continue playing.
-            if (game.packageName != null) PillButton(if (game.isGame) "Counts as a game: yes" else "Counts as a game: no", row, onClick = onToggleCountsAsGame)
-            Spacer(Modifier.height(4.dp))
-            if (game.platformId == io.cttech.lighthouse.library.PlatformCatalog.SHORTCUTS) {
-                ConfirmPillButton("Remove shortcut", "Press A again to remove the shortcut", row, onConfirm = onHide)
-            } else {
-                PillButton("Hide from Lighthouse", row, onClick = onHide) // undone in Settings → Library
-            }
+        MenuRow(MenuIcon.Play, "Play", Modifier.startIf(OptionsRow.Play)) { onClose(); onPlay() }
+        MenuRow(MenuIcon.Info, "Details", onClick = onDetails)
+        MenuDivider()
+        MenuRow(MenuIcon.Heart, if (isFavourite) "Remove from favourites" else "Add to favourites") { onToggleFavourite(); onClose() }
+        onMoveInFavourites?.let { MenuRow(MenuIcon.Move, "Move in Favourites", onClick = it) }
+        MenuRow(
+            MenuIcon.Collections, if (collectionCount == 0) "Add to a collection" else "Collections", Modifier.startIf(OptionsRow.Collections),
+            value = if (collectionCount == 0) null else "In $collectionCount", opens = true, onClick = onCollections,
+        )
+        MenuDivider()
+        emulator?.let { MenuRow(MenuIcon.Emulator, "Emulator", Modifier.startIf(OptionsRow.Emulator), value = it, opens = true, onClick = onEmulator) }
+        MenuRow(MenuIcon.Rename, "Rename", Modifier.startIf(OptionsRow.Rename), opens = true, onClick = onRename)
+        // Apps only: ROMs are always games. Decides whether it appears in Continue playing.
+        if (game.packageName != null) MenuRow(MenuIcon.Emulator, "Counts as a game", value = if (game.isGame) "Yes" else "No", onClick = onToggleCountsAsGame)
+        if (game.platformId == io.cttech.lighthouse.library.PlatformCatalog.SHORTCUTS) {
+            ConfirmMenuRow(MenuIcon.Remove, "Remove shortcut", "Press A again to remove", onConfirm = onHide)
+        } else {
+            MenuRow(MenuIcon.Hide, "Hide from Lighthouse", quiet = true, onClick = onHide) // undone in Settings → Library
         }
     }
     FocusOnAppear(first, game.key)
