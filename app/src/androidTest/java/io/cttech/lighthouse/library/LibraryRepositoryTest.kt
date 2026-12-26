@@ -225,6 +225,17 @@ class LibraryRepositoryTest {
         until { dao.openSessions().map { it.gameKey } == listOf("psp|c") }
     }
 
+    @Test fun aGameStartedWhileSessionsAreMeasuredStaysOpen() = runBlocking {
+        val repo = repo()
+        repeat(40) {
+            repo.updateSessions()
+            repo.startSession("psp|$it", "app$it")
+        }
+        until { dao.sessions().size == 40 }
+        delay(500) // the measuring may still be going on
+        assertEquals(40, dao.openSessions().size)
+    }
+
     @Test fun aSessionFromDaysAgoEndsAndKeepsItsTime() = runBlocking {
         dao.insertSession(io.cttech.lighthouse.data.db.SessionEntity(gameKey = "psp|a", packageName = "p", startedAt = OLD, playedMs = 60_000))
         repo().updateSessions()
