@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import io.cttech.lighthouse.ui.components.popupWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +86,7 @@ private fun PromptButton(label: String, modifier: Modifier, onClick: () -> Unit)
         modifier
             .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
             .border(0.dp, Color.Transparent, RoundedCornerShape(50))
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onClick(); true } else false }
             .clickable(onClick = onClick)

@@ -1,5 +1,6 @@
 package io.cttech.lighthouse
 
+import io.cttech.lighthouse.ui.components.NavKeys
 import io.cttech.lighthouse.system.CrashGuard
 import io.cttech.lighthouse.system.ButtonGlyphs
 import android.os.Build
@@ -8,6 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.view.Display
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -98,6 +100,7 @@ open class MainActivity : ComponentActivity() {
     // Lint mistakes this public Activity method for androidx.core's restricted one (a known false positive).
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) NavKeys.shared.pressed(event.keyCode in DPAD_KEYS, SystemClock.uptimeMillis())
         // Still in touch mode (Android may not leave it for some key sources) means nothing in the window has
         // focus, so the key would reach no screen and fall back to Back / "press focused". Take focus first;
         // the HOME root then hands it to a card and handles this same key.

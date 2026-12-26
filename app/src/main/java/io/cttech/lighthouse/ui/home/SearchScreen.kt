@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.background
 import io.cttech.lighthouse.system.ButtonGlyphs
 import androidx.compose.foundation.layout.Arrangement
@@ -82,11 +83,13 @@ internal fun SearchScreen(
     }
     val accents = remember(platforms) { platforms.associate { it.id to it.accent } }
 
+    val ticks = rememberTicks()
     fun stepPlatform(delta: Int) {
         // null ("All platforms") sits at both ends of the list, so L1/R1 wrap through it.
         val ids = listOf(null) + platforms.map { it.id }
         val i = ids.indexOf(filters.platformId).coerceAtLeast(0)
         filters = filters.copy(platformId = ids[(i + delta).mod(ids.size)])
+        if (ids.size > 1) ticks.move()
     }
 
     ProvideHints(listOf("B" to "Close", "Y" to "Type", ButtonGlyphs.SELECT to "Options", "X" to "Favourite", "A" to "Play")) {

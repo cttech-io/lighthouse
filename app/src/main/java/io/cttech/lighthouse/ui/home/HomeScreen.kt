@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.rememberTicks
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -153,6 +154,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val showCoverOffer = coverOffer.isNotEmpty() && !busy
     val overlay = busy || showCoverOffer
 
+    val ticks = rememberTicks()
+    val toggleFavourite = remember(vm, ticks) { { game: io.cttech.lighthouse.model.Game -> vm.toggleFavourite(game); ticks.press() } }
     var rootFocused by remember { mutableStateOf(false) }
     var refocusToken by remember { mutableIntStateOf(0) }
     // As the home app, Back must never leave Lighthouse: it only closes a panel.
@@ -234,8 +237,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 // A press that lands on the background (no card focused yet) restores focus instead of being lost.
                 if (rootFocused && (event.key in DPadKeys || event.key in CardKeys)) { refocusToken++; return@onPreviewKeyEvent true }
                 when (event.key) {
-                    Key.ButtonL1 -> { vm.moveTab(-1); true }
-                    Key.ButtonR1 -> { vm.moveTab(+1); true }
+                    Key.ButtonL1 -> { vm.moveTab(-1); if (state.tabs.size > 1) ticks.move(); true }
+                    Key.ButtonR1 -> { vm.moveTab(+1); if (state.tabs.size > 1) ticks.move(); true }
                     // HOME has no layouts to switch, so Y searches there.
                     Key.ButtonY -> { if (tab is HomeTab.Home) openSearch() else vm.toggleLayout(); true }
                     else -> false
@@ -278,7 +281,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                         favourites = state.favourites,
                         onFocused = { i, game -> vm.onFocused(shownTab, i, game) },
                         onLaunch = vm::launch,
-                        onToggleFavourite = vm::toggleFavourite,
+                        onToggleFavourite = toggleFavourite,
                         onOptions = vm::openOptions,
                     )
                 }
@@ -346,7 +349,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     isFavourite = g.key in state.favourites,
                     playedMs = playTime[g.key],
                     onPlay = { vm.launch(g) },
-                    onToggleFavourite = { vm.toggleFavourite(g) },
+                    onToggleFavourite = { toggleFavourite(g) },
                     onChangeCover = { vm.openCoverPicker(g) },
                     active = pickerFor == null && discsFor == null,
                     onClose = { vm.closeDetails(); refocusToken++ },
@@ -359,7 +362,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     playedMs = playTime[g.key],
                     onPlay = { vm.launch(g) },
                     onDetails = { vm.openDetails(g) },
-                    onToggleFavourite = { vm.toggleFavourite(g) },
+                    onToggleFavourite = { toggleFavourite(g) },
                     onMoveInFavourites = if (vm.canMoveFavourite(g)) ({ vm.startMovingFavourite(g); refocusToken++ }) else null,
                     collectionCount = state.collections.count { g.key in it.keys },
                     onCollections = { vm.openCollections(g) },
@@ -464,7 +467,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 favourites = state.favourites,
                 onFocused = { _, _ -> },
                 onLaunch = vm::launch,
-                onToggleFavourite = vm::toggleFavourite,
+                onToggleFavourite = toggleFavourite,
                 onOptions = vm::openOptions,
             ),
             onClose = { searchOpen = false; refocusToken++ },

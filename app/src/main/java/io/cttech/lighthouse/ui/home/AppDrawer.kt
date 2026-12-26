@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import androidx.compose.foundation.layout.widthIn
 import io.cttech.lighthouse.system.ButtonGlyphs
 import android.content.ComponentName
@@ -251,6 +252,7 @@ private fun AppTile(app: DrawerApp, modifier: Modifier, onMenu: () -> Unit, onOp
             .graphicsLayer { val s = if (focused) 1.06f else 1f; scaleX = s; scaleY = s }
             .background(if (focused) Lh.colors.text.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(14.dp))
             .border(if (focused) 2.dp else 0.dp, if (focused) Lh.colors.focus else Color.Transparent, RoundedCornerShape(14.dp))
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false

@@ -155,6 +155,7 @@ private fun StatusButton(requester: FocusRequester, description: String, onClick
             .then(if (wide) Modifier.background(Color.Transparent).padding(horizontal = 0.dp) else Modifier)
             .background(if (focused) Color.White else Color.Transparent)
             .focusRequester(requester)
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onClick(); true } else false }
             .clickable(onClick = onClick)
@@ -270,13 +271,16 @@ private fun <T> Pairs(items: List<T>, item: @Composable (T, Modifier) -> Unit) {
 
 /** An on/off switch: filled when on, and [state] says it in words (or what it's connected to). */
 @Composable
-private fun SwitchTile(label: String, state: String, on: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+private fun SwitchTile(label: String, state: String, on: Boolean, modifier: Modifier, onSwitch: () -> Unit) {
+    val ticks = rememberTicks()
+    val onToggle = { onSwitch(); ticks.press() }
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier
             .clearAndSetSemantics { contentDescription = "$label, $state"; role = Role.Switch; toggleableState = ToggleableState(on); onClick { onToggle(); true } }
             .clip(RoundedCornerShape(14.dp))
             .background(if (focused) Color.White else if (on) Lh.colors.accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.10f))
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onToggle(); true } else false }
             .clickable(onClick = onToggle)
@@ -353,7 +357,7 @@ private fun WifiSection(first: FocusRequester) {
         },
         if (wifi.connected) Lh.colors.text else Lh.colors.textMuted,
     )
-    PillButton(if (wifi.enabled) "Turn Wi-Fi off" else "Turn Wi-Fi on", Modifier.focusRequester(first), rememberWifiSwitch(wifi.enabled))
+    PillButton(if (wifi.enabled) "Turn Wi-Fi off" else "Turn Wi-Fi on", Modifier.focusRequester(first), switch = true, onClick = rememberWifiSwitch(wifi.enabled))
     if (wifi.enabled) {
         PillButton("Choose network") { context.openFirst(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS) }
     }
@@ -404,7 +408,7 @@ private fun TailscaleSection(ts: TailscaleState) {
         if (ts.connected) Lh.colors.text else Lh.colors.textMuted,
     )
     if (noResponse) StatusLine("Tailscale didn't respond. Open it to sign in or allow its VPN; it may also have shown a notification.")
-    PillButton(if (ts.connected) "Turn Tailscale off" else "Turn Tailscale on") {
+    PillButton(if (ts.connected) "Turn Tailscale off" else "Turn Tailscale on", switch = true) {
         noResponse = false
         exitNote = null
         asked = !ts.connected
@@ -433,7 +437,7 @@ private fun BluetoothPanel(first: FocusRequester, btEpoch: Int, onPermission: ()
     val bt = rememberBluetoothState(btEpoch)
     PanelTitle("Bluetooth")
     StatusLine(if (bt.enabled) "On" else "Off", if (bt.enabled) Lh.colors.text else Lh.colors.textMuted)
-    PillButton(if (bt.enabled) "Turn Bluetooth off" else "Turn Bluetooth on", Modifier.focusRequester(first), rememberBluetoothSwitch(bt.enabled, onPermission))
+    PillButton(if (bt.enabled) "Turn Bluetooth off" else "Turn Bluetooth on", Modifier.focusRequester(first), switch = true, onClick = rememberBluetoothSwitch(bt.enabled, onPermission))
     if (bt.enabled) {
         when {
             bt.connectedDevices == null -> PillButton("Show connected devices", onClick = onPermission)
@@ -454,12 +458,12 @@ private fun SoundPanel(first: FocusRequester) {
     PanelTitle(QuickPage.Sound.label)
     MediaVolumeSlider(vol, control, Modifier.focusRequester(first))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PillButton(if (vol.muted) "Unmute" else "Mute") { control.toggleMute() }
-        PillButton("Haptics: ${if (settings.hapticsEnabled) "on" else "off"}") { settings.toggleHaptics() }
+        PillButton(if (vol.muted) "Unmute" else "Mute", switch = true) { control.toggleMute() }
+        PillButton("Haptics: ${if (settings.hapticsEnabled) "on" else "off"}", switch = true) { settings.toggleHaptics() }
     }
     PillButton("All volume controls") { context.openFirst(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS) }
     brightness.adaptive?.takeIf { brightness.allowed }?.let { on ->
-        PillButton("Adaptive brightness: ${if (on) "on" else "off"}") { screen.setAdaptive(!on) }
+        PillButton("Adaptive brightness: ${if (on) "on" else "off"}", switch = true) { screen.setAdaptive(!on) }
     }
     PillButton("Display settings") { context.openFirst(Settings.ACTION_DISPLAY_SETTINGS) }
 }
@@ -486,7 +490,7 @@ private fun BatteryPanel(first: FocusRequester) {
         Lh.colors.text,
     )
     StatusLine(listOfNotNull(b.temperatureC?.let { "Temperature %.0f °C".format(it) }, "Health ${b.health.lowercase()}").joinToString(" · "))
-    PillButton("Battery saver: ${if (b.powerSave) "on" else "off"}", Modifier.focusRequester(first), rememberBatterySaverSwitch(b.powerSave))
+    PillButton("Battery saver: ${if (b.powerSave) "on" else "off"}", Modifier.focusRequester(first), switch = true, onClick = rememberBatterySaverSwitch(b.powerSave))
     PillButton("Battery usage") { context.openFirst(Intent.ACTION_POWER_USAGE_SUMMARY, Settings.ACTION_BATTERY_SAVER_SETTINGS) }
 }
 
@@ -505,16 +509,17 @@ private fun LevelSlider(
     onStep: (up: Boolean, repeat: Int) -> Unit, onSet: (Float) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val tick = rememberNavTick()
+    val ticks = rememberTicks()
     // [read] rather than [position], which only catches up a moment after a change.
     val change by rememberUpdatedState { press: Boolean, act: () -> Unit ->
         val before = read()
         act()
-        if (SliderTicks.ticks(before, read(), levels, press)) tick()
+        if (SliderTicks.ticks(before, read(), levels, press)) ticks.step()
     }
     val set by rememberUpdatedState { to: Float, press: Boolean -> change(press) { onSet(to) } }
     Column(modifier
         .fillMaxWidth()
+        .tickOnFocus()
         .onFocusChanged { focused = it.isFocused }
         .onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -576,16 +581,20 @@ private fun PanelSubtitle(text: String) = Text(text, color = Lh.colors.text, fon
 @Composable
 private fun StatusLine(text: String, color: Color = Lh.colors.textMuted) = Text(text, color = color, fontSize = 15.sp, lineHeight = 20.sp)
 
+/** [switch]: it turns something on or off, which can be felt. */
 @Composable
-fun PillButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PillButton(label: String, modifier: Modifier = Modifier, switch: Boolean = false, onClick: () -> Unit) {
+    val ticks = rememberTicks()
+    val act = { onClick(); if (switch) ticks.press() }
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier
             .clip(RoundedCornerShape(50))
             .background(if (focused) Color.White else Color.White.copy(alpha = 0.12f))
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onClick(); true } else false }
-            .clickable(onClick = onClick)
+            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { act(); true } else false }
+            .clickable(onClick = act)
             .padding(horizontal = 18.dp, vertical = 9.dp),
     ) {
         Text(label, color = if (focused) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -599,9 +608,10 @@ fun PillButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit
 @Composable
 fun ConfirmPillButton(label: String, confirmLabel: String, modifier: Modifier = Modifier, onConfirm: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
+    val ticks = rememberTicks()
     LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
     PillButton(if (armed) confirmLabel else label, modifier.onFocusChanged { if (!it.isFocused) armed = false }) {
-        if (armed) { armed = false; onConfirm() } else armed = true
+        if (armed) { armed = false; onConfirm() } else { armed = true; ticks.press() }
     }
 }
 

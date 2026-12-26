@@ -88,7 +88,8 @@ import androidx.compose.ui.graphics.toArgb
 import kotlin.math.roundToInt
 import io.cttech.lighthouse.ui.components.ControllerTextField
 import io.cttech.lighthouse.ui.components.PillButton
-import io.cttech.lighthouse.ui.components.rememberNavTick
+import io.cttech.lighthouse.ui.components.rememberTicks
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import io.cttech.lighthouse.ui.home.HomeViewModel
 import kotlinx.coroutines.launch
 
@@ -475,6 +476,7 @@ private fun GameInfoRows(vm: HomeViewModel) {
     val scope = rememberCoroutineScope()
     var downloads by remember { mutableStateOf(vm.gameInfoDownloads()) }
     var armed by remember { mutableStateOf(false) }
+    val ticks = rememberTicks()
     androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
     SectionTitle("Game info")
     val settings = LocalAppSettings.current
@@ -499,7 +501,7 @@ private fun GameInfoRows(vm: HomeViewModel) {
         enabled = downloads.isNotEmpty() || armed,
         note = "Press A twice to delete it all; it can be fetched again.",
     ) {
-        if (!armed) armed = true else scope.launch { armed = false; vm.deleteGameInfo(); downloads = vm.gameInfoDownloads() }
+        if (!armed) { armed = true; ticks.press() } else scope.launch { armed = false; vm.deleteGameInfo(); downloads = vm.gameInfoDownloads() }
     }
 }
 
@@ -711,6 +713,7 @@ private fun ThemeCard(theme: LhTheme, selected: Boolean, modifier: Modifier = Mo
     Column(
         modifier
             .width(196.dp)
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onSelect(); true } else false }
             .semantics { this.selected = selected } // TalkBack says "selected" rather than reading out "Current"
@@ -776,17 +779,14 @@ internal fun ButtonLayoutRow(modifier: Modifier = Modifier) {
 @Composable
 internal fun ControlsSection(first: Modifier = Modifier) {
     val settings = LocalAppSettings.current
-    val tick = rememberNavTick()
     ChoiceRow(
         label = "Haptics",
         options = HapticStrength.entries,
         selected = settings.haptics,
         display = { it.name },
         modifier = first,
-        note = "The small tick when moving between items.",
+        note = "The small tick when moving between items, and a firmer one for switches. Changing it lets you feel the new strength.",
     ) { settings.updateHaptics(it) }
-    // Feel the new strength right away (tick is rebuilt with the new setting on recomposition).
-    androidx.compose.runtime.LaunchedEffect(settings.haptics) { tick() }
     ButtonLayoutRow()
     ChoiceRow(
         label = "Button glyphs",
@@ -845,8 +845,10 @@ internal fun SystemSection(vm: HomeViewModel, info: HomeViewModel.SettingsInfo, 
     val context = LocalContext.current
     HomeAppSection(first)
     val rootOn = settings.rootExtrasEnabled
+    val ticks = rememberTicks()
     val toggleRoot = {
         settings.setRootExtras(!rootOn)
+        ticks.press()
         // Turning it on asks straight away, so Magisk's prompt appears while the user is looking at it.
         vm.refreshSettingsInfo(recheckRoot = true)
     }
@@ -927,6 +929,7 @@ internal fun BackupSection(vm: HomeViewModel, hasAccess: Boolean) {
         if (state.found.isEmpty()) return@SettingRow
         overlay.show(restoreRow) {
             var armed by remember { mutableStateOf<io.cttech.lighthouse.backup.Backups.Found?>(null) }
+            val ticks = rememberTicks()
             OptionPicker(
                 title = "Restore a backup",
                 options = state.found,
@@ -943,7 +946,7 @@ internal fun BackupSection(vm: HomeViewModel, hasAccess: Boolean) {
                     when {
                         f.newer -> Unit
                         armed == f -> { overlay.close(); vm.restoreBackup(f) }
-                        else -> armed = f
+                        else -> { armed = f; ticks.press() }
                     }
                 },
                 onClose = overlay::close,
@@ -962,6 +965,7 @@ internal fun SetupBackupSection(vm: HomeViewModel, first: FocusRequester, onRest
     val state by vm.backup.collectAsState()
     LaunchedEffect(Unit) { vm.refreshBackups() }
     var armed by remember { mutableStateOf<java.io.File?>(null) }
+    val ticks = rememberTicks()
     val restorable = state.found.filterNot { it.newer }.take(5)
     // The list can arrive after the step has taken focus (on the weekly toggle): the newest backup is the likelier pick.
     LaunchedEffect(restorable.isNotEmpty()) {
@@ -990,7 +994,7 @@ internal fun SetupBackupSection(vm: HomeViewModel, first: FocusRequester, onRest
             note = listOf(f.device, f.appVersion.takeIf { it.isNotEmpty() }?.let { "Lighthouse $it" }, f.summary).filterNot { it.isNullOrEmpty() }.joinToString(" · "),
             enabled = state.busy == null,
         ) {
-            if (armed == f.file) { armed = null; vm.restoreBackup(f, onRestored) } else armed = f.file
+            if (armed == f.file) { armed = null; vm.restoreBackup(f, onRestored) } else { armed = f.file; ticks.press() }
         }
     }
     ToggleRow(

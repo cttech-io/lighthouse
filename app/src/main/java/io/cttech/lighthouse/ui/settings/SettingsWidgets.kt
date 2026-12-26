@@ -1,5 +1,7 @@
 package io.cttech.lighthouse.ui.settings
 
+import io.cttech.lighthouse.ui.components.rememberTicks
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import io.cttech.lighthouse.ui.components.popupWidth
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -146,6 +148,7 @@ internal fun SettingRow(
             .fillMaxWidth()
             .background(if (focused) Lh.colors.text.copy(alpha = 0.14f) else Lh.colors.text.copy(alpha = 0.05f), RowShape)
             .border(if (focused) 2.dp else 0.dp, if (focused) Lh.colors.focus else Color.Transparent, RowShape)
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -177,11 +180,14 @@ internal fun SettingRow(
 }
 
 @Composable
-internal fun ToggleRow(label: String, checked: Boolean, modifier: Modifier = Modifier, note: String? = null, onToggle: (Boolean) -> Unit) =
+internal fun ToggleRow(label: String, checked: Boolean, modifier: Modifier = Modifier, note: String? = null, onToggle: (Boolean) -> Unit) {
+    val ticks = rememberTicks()
+    val toggle = { onToggle(!checked); ticks.press() }
     SettingRow(
         label, if (checked) "On" else "Off", modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(checked) }, note,
-        onLeft = { onToggle(!checked) }, onRight = { onToggle(!checked) },
-    ) { onToggle(!checked) }
+        onLeft = toggle, onRight = toggle, onClick = toggle,
+    )
+}
 
 /** ◀ option ▶: A or D-pad right picks the next option, D-pad left the previous one. */
 @Composable
@@ -195,7 +201,8 @@ internal fun <T> ChoiceRow(
     onSelect: (T) -> Unit,
 ) {
     val i = options.indexOf(selected).coerceAtLeast(0)
-    fun step(d: Int) = onSelect(options[(i + d).mod(options.size)])
+    val ticks = rememberTicks()
+    fun step(d: Int) { onSelect(options[(i + d).mod(options.size)]); ticks.move() }
     SettingRow(label, display(selected), modifier, note, onLeft = { step(-1) }, onRight = { step(+1) }) { step(+1) }
 }
 

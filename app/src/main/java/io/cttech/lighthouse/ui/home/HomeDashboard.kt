@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.system.ButtonGlyphs
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,6 +83,7 @@ internal fun HomeDashboard(
     onDoneMoving: () -> Unit = {},
 ) {
     val requester = remember { FocusRequester() }
+    val ticks = rememberTicks()
     if (movingFavourite != null) {
         ProvideHints(listOf(ButtonGlyphs.LEFT_RIGHT to "Move", "A" to "Done")) { if (it == "A") onDoneMoving() }
         // Unfavourited or hidden meanwhile (from another device, a rescan): nothing left to move.
@@ -157,7 +159,15 @@ internal fun HomeDashboard(
                                 accent = PlatformCatalog.byId(item.game.platformId)?.accent ?: actions.accent,
                                 isFavourite = item.game.key in actions.favourites,
                                 modifier = focusMod
-                                    .then(if (lifted) Modifier.liftedForMoving(onMoveFavourite, onDoneMoving) else Modifier)
+                                    .then(
+                                        if (lifted) Modifier.liftedForMoving(
+                                            onMove = { d ->
+                                                if (row.items.indexOfFirst { it.key == item.key } + d in row.items.indices) ticks.move()
+                                                onMoveFavourite(d)
+                                            },
+                                            onDone = onDoneMoving,
+                                        ) else Modifier,
+                                    )
                                     // The others slide aside as a moved favourite passes them.
                                     .then(if (row.id == FAVOURITES_ROW) Modifier.animateItem() else Modifier)
                                     .width(if (row.hero) LocalCardMetrics.current.heroWidth else LocalCardMetrics.current.rowWidth),
@@ -182,7 +192,7 @@ internal fun HomeDashboard(
 @Composable
 private fun PlatformTile(item: HomeItem.PlatformItem, modifier: Modifier, onFocused: () -> Unit, onOpen: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val tick = io.cttech.lighthouse.ui.components.rememberNavTick()
+    val ticks = rememberTicks()
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "platformScale")
     val accent = item.platform.accent
     Box(
@@ -194,7 +204,7 @@ private fun PlatformTile(item: HomeItem.PlatformItem, modifier: Modifier, onFocu
             .then(if (focused) Modifier.background(Color.White.copy(alpha = 0.08f)) else Modifier)
             .onFocusChanged {
                 if (it.isFocused && !focused) {
-                    tick()
+                    ticks.focus()
                     onFocused()
                 }
                 focused = it.isFocused

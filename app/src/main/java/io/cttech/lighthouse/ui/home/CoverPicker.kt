@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.tickOnFocus
 import androidx.compose.foundation.layout.widthIn
 import io.cttech.lighthouse.ui.components.popupWidth
 import androidx.compose.foundation.verticalScroll
@@ -213,6 +214,7 @@ private fun GridChoice(grid: SteamGridDb.Grid, modifier: Modifier, label: String
             .clip(RoundedCornerShape(8.dp))
             .background(Lh.colors.text.copy(alpha = 0.06f))
             .border(if (focused) 3.dp else 0.dp, if (focused) Lh.colors.text else Color.Transparent, RoundedCornerShape(8.dp))
+            .tickOnFocus()
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onPick(); true } else false }
             .clickable(onClick = onPick),

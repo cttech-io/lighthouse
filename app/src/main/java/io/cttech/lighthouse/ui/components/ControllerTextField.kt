@@ -90,6 +90,7 @@ fun ControllerTextField(
         modifier
             .fillMaxWidth()
             .focusRequester(box)
+            .tickOnFocus()
             .onFocusChanged { boxFocused = it.isFocused }
             .onKeyEvent { e ->
                 if (!editing && e.type == KeyEventType.KeyDown && (e.key == Key.ButtonA || e.key == Key.Enter || e.key == Key.DirectionCenter)) {
