@@ -67,6 +67,7 @@ import io.cttech.lighthouse.system.VolumeControl
 import io.cttech.lighthouse.system.VolumeState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.cttech.lighthouse.system.BrightnessScale
 import io.cttech.lighthouse.system.LocalAppSettings
 import io.cttech.lighthouse.system.RootRadios
 import io.cttech.lighthouse.system.Tailscale
@@ -234,7 +235,7 @@ private fun MainPage(first: FocusRequester, from: QuickPage?, btEpoch: Int, onBt
     PanelTitle(QuickPage.Main.label)
     if (brightness.allowed) {
         LevelSlider(
-            "Brightness", "${(brightness.position * 100).roundToInt()}%", brightness.position,
+            "Brightness", "${(brightness.position * 100).roundToInt()}%", brightness.position, read = { control.read().position }, levels = BrightnessScale.MAX,
             Modifier.focusRequester(slider).startIf(from == null), onStep = { up, repeat -> control.step(up, held = repeat > 0) }, onSet = control::set,
         )
     } else {
@@ -454,7 +455,7 @@ private fun SoundPanel(first: FocusRequester) {
     MediaVolumeSlider(vol, control, Modifier.focusRequester(first))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PillButton(if (vol.muted) "Unmute" else "Mute") { control.toggleMute() }
-        PillButton("Haptics: ${if (settings.hapticsEnabled) "on" else "off"}") { settings.setHaptics(!settings.hapticsEnabled) }
+        PillButton("Haptics: ${if (settings.hapticsEnabled) "on" else "off"}") { settings.toggleHaptics() }
     }
     PillButton("All volume controls") { context.openFirst(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS) }
     brightness.adaptive?.takeIf { brightness.allowed }?.let { on ->
@@ -466,8 +467,7 @@ private fun SoundPanel(first: FocusRequester) {
 @Composable
 private fun MediaVolumeSlider(vol: VolumeState, control: VolumeControl, modifier: Modifier) = LevelSlider(
     "Media volume", if (vol.muted) "Muted" else "${vol.level} / ${vol.max}",
-    position = if (vol.muted || vol.max == 0) 0f else vol.level / vol.max.toFloat(),
-    modifier,
+    vol.position, read = { control.read().position }, levels = vol.max, modifier,
     onStep = control::step, onSet = { control.set((it * vol.max).roundToInt()) },
 )
 
@@ -497,12 +497,22 @@ private fun formatDuration(ms: Long): String {
 
 /**
  * Focusable slider: D-pad left/right steps it; touch drags or taps to any place. [position] and what [onSet] gets run
- * from 0 to 1; [value] is how it's written ("8 / 15", "60%").
+ * from 0 to 1; [read] is where it is right now, out of [levels] (for the haptic tick); [value] is how it's written ("8 / 15", "60%").
  */
 @Composable
-private fun LevelSlider(label: String, value: String, position: Float, modifier: Modifier = Modifier, onStep: (up: Boolean, repeat: Int) -> Unit, onSet: (Float) -> Unit) {
+private fun LevelSlider(
+    label: String, value: String, position: Float, read: () -> Float, levels: Int, modifier: Modifier = Modifier,
+    onStep: (up: Boolean, repeat: Int) -> Unit, onSet: (Float) -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
-    val set by rememberUpdatedState(onSet)
+    val tick = rememberNavTick()
+    // [read] rather than [position], which only catches up a moment after a change.
+    val change by rememberUpdatedState { press: Boolean, act: () -> Unit ->
+        val before = read()
+        act()
+        if (SliderTicks.ticks(before, read(), levels, press)) tick()
+    }
+    val set by rememberUpdatedState { to: Float, press: Boolean -> change(press) { onSet(to) } }
     Column(modifier
         .fillMaxWidth()
         .onFocusChanged { focused = it.isFocused }
@@ -510,14 +520,14 @@ private fun LevelSlider(label: String, value: String, position: Float, modifier:
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
             val repeat = e.nativeKeyEvent.repeatCount // 0 for the press itself, then counts while it's held
             when (e.key) {
-                Key.DirectionLeft -> { onStep(false, repeat); true }
-                Key.DirectionRight -> { onStep(true, repeat); true }
+                Key.DirectionLeft -> { change(repeat == 0) { onStep(false, repeat) }; true }
+                Key.DirectionRight -> { change(repeat == 0) { onStep(true, repeat) }; true }
                 else -> false
             }
         }
         .semantics(mergeDescendants = true) {
             progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
-            setProgress { set(it.coerceIn(0f, 1f)); true }
+            setProgress { set(it.coerceIn(0f, 1f), true); true }
         }
         .focusable(),
     ) {
@@ -530,10 +540,10 @@ private fun LevelSlider(label: String, value: String, position: Float, modifier:
             Modifier
                 .fillMaxWidth()
                 .height(28.dp) // generous touch target around a thin track
-                .pointerInput(Unit) { detectTapGestures { set((it.x / size.width).coerceIn(0f, 1f)) } }
+                .pointerInput(Unit) { detectTapGestures { set((it.x / size.width).coerceIn(0f, 1f), true) } }
                 .pointerInput(Unit) {
-                    detectHorizontalDragGestures(onDragStart = { set((it.x / size.width).coerceIn(0f, 1f)) }) { change, _ ->
-                        set((change.position.x / size.width).coerceIn(0f, 1f))
+                    detectHorizontalDragGestures(onDragStart = { set((it.x / size.width).coerceIn(0f, 1f), true) }) { pointer, _ ->
+                        set((pointer.position.x / size.width).coerceIn(0f, 1f), false)
                     }
                 },
             contentAlignment = Alignment.CenterStart,

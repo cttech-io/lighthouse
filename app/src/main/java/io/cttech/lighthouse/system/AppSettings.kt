@@ -92,11 +92,18 @@ class AppSettings(context: Context) {
     val hapticsEnabled: Boolean get() = haptics != HapticStrength.Off
 
     fun updateHaptics(strength: HapticStrength) {
+        prefs.edit().apply {
+            putString(KEY_HAPTIC_STRENGTH, strength.name)
+            if (strength == HapticStrength.Off && hapticsEnabled) putString(KEY_HAPTIC_LAST, haptics.name)
+        }.apply()
         haptics = strength
-        prefs.edit().putString(KEY_HAPTIC_STRENGTH, strength.name).apply()
     }
 
-    fun setHaptics(enabled: Boolean) = updateHaptics(if (enabled) HapticStrength.Normal else HapticStrength.Off)
+    /** Off, or back on at the strength it had before. */
+    fun toggleHaptics() = updateHaptics(
+        if (hapticsEnabled) HapticStrength.Off
+        else HapticStrength.entries.firstOrNull { it != HapticStrength.Off && it.name == prefs.getString(KEY_HAPTIC_LAST, null) } ?: HapticStrength.Normal,
+    )
 
     /** Nintendo-style layout: the right face button confirms. Swaps A and B for the whole app. */
     var swapAB by mutableStateOf(prefs.getBoolean(KEY_SWAP_AB, false))
@@ -531,6 +538,7 @@ class AppSettings(context: Context) {
     private companion object {
         const val KEY_HAPTICS = "haptics_enabled" // pre-M6 on/off, read once for migration
         const val KEY_HAPTIC_STRENGTH = "haptic_strength"
+        const val KEY_HAPTIC_LAST = "haptic_strength_last"
         const val KEY_SWAP_AB = "swap_ab"
         const val KEY_HOME_BUTTON = "home_button"
         const val KEY_GLYPH_STYLE = "glyph_style"
@@ -576,7 +584,7 @@ class AppSettings(context: Context) {
         private val BOOLEANS = setOf(KEY_SWAP_AB, KEY_ROOT, KEY_TS_EXIT_LAN, KEY_COVER_APPS, KEY_HOME_STATS, KEY_AUTO_BACKUP)
         private val SETS = setOf(KEY_HIDDEN_TABS, KEY_HOME_HIDDEN)
         private val STRINGS = setOf(
-            KEY_HAPTIC_STRENGTH, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
+            KEY_HAPTIC_STRENGTH, KEY_HAPTIC_LAST, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
             KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_GAME_TITLES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
             KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_ORDER,
         )
