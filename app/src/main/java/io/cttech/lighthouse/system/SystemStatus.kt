@@ -170,7 +170,10 @@ fun rememberBluetoothState(permissionEpoch: Int = 0): BluetoothState {
 
 // ---------------------------------------------------------------- Volume
 
-data class VolumeState(val level: Int, val max: Int, val muted: Boolean)
+data class VolumeState(val level: Int, val max: Int, val muted: Boolean) {
+    /** Where the slider is, 0 to 1. */
+    val position: Float get() = if (muted || max == 0) 0f else level / max.toFloat()
+}
 
 /**
  * How far the volume slider moves, like the brightness one: a press is 1%, and holding goes 3% a repeat. Android only has
@@ -185,6 +188,12 @@ internal object VolumeSteps {
 }
 
 class VolumeControl(private val audio: AudioManager) {
+    fun read() = VolumeState(
+        audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+        audio.isStreamMute(AudioManager.STREAM_MUSIC),
+    )
+
     /** A press ([repeat] 0) or the [repeat]th repeat while the button is held; see [VolumeSteps]. */
     fun step(up: Boolean, repeat: Int) = repeat(VolumeSteps.levels(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), repeat)) {
         audio.adjustStreamVolume(
@@ -206,15 +215,11 @@ class VolumeControl(private val audio: AudioManager) {
 fun rememberVolume(): Pair<VolumeState, VolumeControl> {
     val context = LocalContext.current
     val audio = remember { context.getSystemService(AudioManager::class.java) }
-    fun read() = VolumeState(
-        audio.getStreamVolume(AudioManager.STREAM_MUSIC),
-        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
-        audio.isStreamMute(AudioManager.STREAM_MUSIC),
-    )
-    var state by remember { mutableStateOf(read()) }
+    val control = remember { VolumeControl(audio) }
+    var state by remember { mutableStateOf(control.read()) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { state = read() }
+            override fun onReceive(c: Context, i: Intent) { state = control.read() }
         }
         // VOLUME_CHANGED_ACTION / STREAM_MUTE_CHANGED_ACTION are not public constants but are the standard signal.
         val filter = IntentFilter().apply {
@@ -224,7 +229,7 @@ fun rememberVolume(): Pair<VolumeState, VolumeControl> {
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    return state to remember { VolumeControl(audio) }
+    return state to control
 }
 
 // ---------------------------------------------------------------- Battery
