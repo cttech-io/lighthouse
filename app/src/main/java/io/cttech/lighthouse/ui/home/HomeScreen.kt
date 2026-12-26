@@ -79,8 +79,7 @@ import io.cttech.lighthouse.ui.components.ProvideHints
 import io.cttech.lighthouse.ui.components.popupHints
 import io.cttech.lighthouse.ui.components.CoverCard
 import io.cttech.lighthouse.ui.components.fadingEdges
-import io.cttech.lighthouse.ui.components.QuickPanel
-import io.cttech.lighthouse.ui.components.QuickSettingsIcons
+import io.cttech.lighthouse.ui.components.QuickSettingsButton
 import io.cttech.lighthouse.ui.components.QuickSettingsPanel
 import io.cttech.lighthouse.ui.components.SearchButton
 import io.cttech.lighthouse.ui.components.rememberBluetoothPermissionRequest
@@ -110,13 +109,13 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val platformGlow = animateColorAsState(accent, tween(450), label = "platformGlow")
 
     val rootFocus = remember { FocusRequester() }
-    var openPanel by remember { mutableStateOf<QuickPanel?>(null) }
-    val panelIcons = remember { QuickPanel.entries.associateWith { FocusRequester() } }
-    // Back to the icon that opened a panel, like a console's quick menu. Once the panel is gone: it keeps focus to itself.
-    var closedPanel by remember { mutableStateOf<QuickPanel?>(null) }
-    LaunchedEffect(closedPanel) {
-        closedPanel?.let { runCatching { panelIcons.getValue(it).requestFocus() } }
-        closedPanel = null
+    var quickOpen by remember { mutableStateOf(false) }
+    val quickButton = remember { FocusRequester() }
+    // Back to the button that opened the panel, like a console's quick menu. Once the panel is gone: it keeps focus to itself.
+    var quickClosed by remember { mutableStateOf(false) }
+    LaunchedEffect(quickClosed) {
+        if (quickClosed) runCatching { quickButton.requestFocus() }
+        quickClosed = false
     }
     val (btEpoch, bumpBt) = rememberBtEpoch()
     val requestBt = rememberBluetoothPermissionRequest(onResult = bumpBt)
@@ -150,7 +149,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
         }
     }
     val accessPrompt = state.showAccessPrompt && !setupOpen // setup asks for access itself
-    val busy = crashReport != null || accessPrompt || openPanel != null || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || renameFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
+    val busy = crashReport != null || accessPrompt || quickOpen || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || renameFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
     val showCoverOffer = coverOffer.isNotEmpty() && !busy
     val overlay = busy || showCoverOffer
 
@@ -174,7 +173,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             launchIssue != null -> vm.dismissLaunchIssue()
             searchOpen -> searchOpen = false
             menuOpen -> menuOpen = false
-            openPanel != null -> openPanel = null
+            quickOpen -> quickOpen = false
             else -> return@BackHandler // nothing open: stay put (home app)
         }
         refocusToken++
@@ -183,7 +182,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     // First-run setup stays (it's how Lighthouse gets set up, and it has its own Skip).
     LaunchedEffect(vm) {
         vm.homePresses.collect {
-            openPanel = null
+            quickOpen = false
             crashReport = null
             menuOpen = false
             drawerOpen = false
@@ -249,7 +248,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             TopBar(state.tabs, state.selectedTab, onSelect = vm::selectTab) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SearchButton(searchIcon, ::openSearch)
-                    QuickSettingsIcons(panelIcons, btEpoch) { openPanel = it }
+                    QuickSettingsButton(quickButton, btEpoch) { quickOpen = true }
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -316,10 +315,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             }
             Spacer(Modifier.height(HintBarHeight)) // the hint bar is drawn above the pop-ups, further down
         }
-        openPanel?.let { panel ->
-            QuickSettingsPanel(panel, btEpoch, onBtPermission = requestBt) {
-                openPanel = null
-                closedPanel = panel
+        if (quickOpen) {
+            QuickSettingsPanel(btEpoch, onBtPermission = requestBt) {
+                quickOpen = false
+                quickClosed = true
             }
         }
         CoverJobPill(coverJob, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 52.dp))

@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +60,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import io.cttech.lighthouse.system.VolumeControl
+import io.cttech.lighthouse.system.VolumeState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cttech.lighthouse.system.LocalAppSettings
@@ -87,15 +94,15 @@ import io.cttech.lighthouse.system.rememberBrightness
 import io.cttech.lighthouse.system.rememberVolume
 import io.cttech.lighthouse.system.rememberWifiState
 
-enum class QuickPanel { Network, Bluetooth, Volume, Battery }
-
+/** The pages of the Quick Settings panel: [Main], and the ones it opens. */
+private enum class QuickPage(val label: String) { Main("Quick settings"), Network("Network"), Bluetooth("Bluetooth"), Sound("Sound & display"), Battery("Battery") }
 
 /**
- * The three status icons for the top bar. Each is focusable (D-pad Up from the shelf) and tappable;
- * selecting one calls [onOpen]. [requesters] lets the caller return focus to the icon when its panel closes.
+ * The status icons in the top bar, as one button: it shows the state of each and opens the Quick Settings panel, so the
+ * D-pad has one stop here however many controls there are. [requester] lets the caller return focus when the panel closes.
  */
 @Composable
-fun QuickSettingsIcons(requesters: Map<QuickPanel, FocusRequester>, btEpoch: Int, onOpen: (QuickPanel) -> Unit) {
+fun QuickSettingsButton(requester: FocusRequester, btEpoch: Int, onOpen: () -> Unit) {
     val wifi = rememberWifiState()
     val ethernet = rememberEthernetState()
     val tailscale = rememberTailscaleState()
@@ -103,25 +110,23 @@ fun QuickSettingsIcons(requesters: Map<QuickPanel, FocusRequester>, btEpoch: Int
     val (vol, _) = rememberVolume()
     val battery = rememberBatteryState()
     val compact = LocalCompactChrome.current
-    Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        val networkSays = networkDescription(wifi.enabled, wifi.connected, wifi.level, ethernet.connected, tailscale.connected)
-        StatusButton(requesters.getValue(QuickPanel.Network), networkSays, { onOpen(QuickPanel.Network) }) { tint ->
+    val btConnected = !bt.connectedDevices.isNullOrEmpty()
+    val says = listOfNotNull(
+        "Quick settings",
+        networkDescription(wifi.enabled, wifi.connected, wifi.level, ethernet.connected, tailscale.connected),
+        if (bt.available) bluetoothDescription(bt.enabled, btConnected) else null,
+        volumeDescription(vol.level, vol.max, vol.muted),
+        if (battery.level >= 0) batteryDescription(battery.level, battery.plugged, battery.powerSave) else null,
+    ).joinToString(", ")
+    StatusButton(requester, says, onOpen, wide = true) { tint ->
+        Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
                 if (ethernet.connected) EthernetGlyph(tint) else WifiGlyph(wifi.enabled, wifi.connected, wifi.level, tint)
                 if (tailscale.connected) VpnBadge(tint)
             }
-        }
-        if (bt.available) {
-            val btConnected = !bt.connectedDevices.isNullOrEmpty()
-            StatusButton(requesters.getValue(QuickPanel.Bluetooth), bluetoothDescription(bt.enabled, btConnected), { onOpen(QuickPanel.Bluetooth) }) { tint ->
-                BluetoothGlyph(bt.enabled, btConnected, tint)
-            }
-        }
-        StatusButton(requesters.getValue(QuickPanel.Volume), volumeDescription(vol.level, vol.max, vol.muted), { onOpen(QuickPanel.Volume) }) { tint ->
+            if (bt.available) BluetoothGlyph(bt.enabled, btConnected, tint)
             VolumeGlyph(vol.level, vol.max, vol.muted, tint)
-        }
-        if (battery.level >= 0) {
-            StatusButton(requesters.getValue(QuickPanel.Battery), batteryDescription(battery.level, battery.plugged, battery.powerSave), { onOpen(QuickPanel.Battery) }, wide = true) { tint ->
+            if (battery.level >= 0) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     BatteryGlyph(battery.level, battery.plugged, battery.powerSave, tint)
                     if (!compact) Text("${battery.level}%", color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -158,13 +163,19 @@ private fun StatusButton(requester: FocusRequester, description: String, onClick
 }
 
 /**
- * Drop-down panel under the top bar. B / Back closes it ([onClose]); focus is trapped inside while open.
+ * Drop-down panel under the top bar: sliders and switches, and a page each for the rest. B / Back goes back a page, then
+ * closes it ([onClose]); focus is trapped inside while open.
  * Rule: in-app control where Android allows it, else the system's floating panel, else full settings.
  */
 @Composable
-fun QuickSettingsPanel(panel: QuickPanel, btEpoch: Int, onBtPermission: () -> Unit, onClose: () -> Unit) {
+fun QuickSettingsPanel(btEpoch: Int, onBtPermission: () -> Unit, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
-    ProvideHints(popupHints()) { if (it == "B") onClose() }
+    var page by remember { mutableStateOf(QuickPage.Main) }
+    // The page just left: its button is where focus goes back to.
+    var from by remember { mutableStateOf<QuickPage?>(null) }
+    fun back() { if (page == QuickPage.Main) onClose() else { from = page; page = QuickPage.Main } }
+    BackHandler { back() } // the back gesture; keys are handled below
+    ProvideHints(popupHints(if (page == QuickPage.Main) "Close" else "Back")) { if (it == "B") back() }
     Box(
         Modifier
             .fillMaxSize()
@@ -172,29 +183,142 @@ fun QuickSettingsPanel(panel: QuickPanel, btEpoch: Int, onBtPermission: () -> Un
             .background(Color.Black.copy(alpha = 0.35f))
             .clickable(indication = null, interactionSource = null, onClick = onClose)
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Back || e.key == Key.Escape)) { onClose(); true } else false
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.ButtonB || e.key == Key.Back || e.key == Key.Escape)) { back(); true } else false
             },
         contentAlignment = Alignment.TopEnd,
     ) {
-        Column(
-            Modifier
-                .padding(top = 56.dp, end = 4.dp, bottom = 8.dp)
-                .popupWidth(380.dp)
-                .background(Lh.colors.surface, RoundedCornerShape(18.dp))
-                .clickable(indication = null, interactionSource = null) {} // swallow taps inside
-                .verticalScroll(rememberScrollState())
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            when (panel) {
-                QuickPanel.Network -> NetworkPanel(first)
-                QuickPanel.Bluetooth -> BluetoothPanel(first, btEpoch, onBtPermission)
-                QuickPanel.Volume -> VolumePanel(first)
-                QuickPanel.Battery -> BatteryPanel(first)
+        key(page) {
+            Column(
+                Modifier
+                    .padding(top = 56.dp, end = 4.dp, bottom = HintBarHeight)
+                    .popupWidth(380.dp)
+                    .background(Lh.colors.surface, RoundedCornerShape(18.dp))
+                    .clickable(indication = null, interactionSource = null) {} // swallow taps inside
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(if (page == QuickPage.Main) 10.dp else 14.dp),
+            ) {
+                when (page) {
+                    QuickPage.Main -> MainPage(first, from, btEpoch, onBtPermission) { page = it }
+                    QuickPage.Network -> NetworkPanel(first)
+                    QuickPage.Bluetooth -> BluetoothPanel(first, btEpoch, onBtPermission)
+                    QuickPage.Sound -> SoundPanel(first)
+                    QuickPage.Battery -> BatteryPanel(first)
+                }
             }
         }
     }
-    FocusOnAppear(first, panel)
+    FocusOnAppear(first, page)
+}
+
+/** What's changed most often: brightness, volume and the on/off switches; [open] shows the page for the rest. */
+@Composable
+private fun MainPage(first: FocusRequester, from: QuickPage?, btEpoch: Int, onBtPermission: () -> Unit, open: (QuickPage) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val wifi = rememberWifiState(resolveNameWithRoot = true)
+    val bt = rememberBluetoothState(btEpoch)
+    val battery = rememberBatteryState()
+    val (vol, volume) = rememberVolume()
+    val (brightness, control, refresh) = rememberBrightness()
+    val toggleWifi = rememberWifiSwitch(wifi.enabled)
+    val toggleBluetooth = rememberBluetoothSwitch(bt.enabled, onBtPermission)
+    val toggleSaver = rememberBatterySaverSwitch(battery.powerSave)
+    val slider = remember { FocusRequester() }
+    var asked by remember { mutableStateOf(false) }
+    // The button goes away once it's allowed, so focus moves to the slider that takes its place.
+    LaunchedEffect(brightness.allowed) {
+        if (brightness.allowed && asked) { asked = false; withFrameNanos { }; runCatching { slider.requestFocus() } }
+    }
+    fun Modifier.startIf(here: Boolean) = if (here) focusRequester(first) else this
+
+    PanelTitle(QuickPage.Main.label)
+    if (brightness.allowed) {
+        LevelSlider(
+            "Brightness", "${(brightness.position * 100).roundToInt()}%", brightness.position,
+            Modifier.focusRequester(slider).startIf(from == null), onStep = control::step, onSet = control::set,
+        )
+    } else {
+        StatusLine("To change the screen brightness, Lighthouse needs Android's \"Modify system settings\" permission.")
+        PillButton("Allow brightness control") { asked = true; scope.launch { control.allow(); refresh() } }
+    }
+    MediaVolumeSlider(vol, volume, Modifier.startIf(from == null && !brightness.allowed))
+
+    val tiles = listOfNotNull<@Composable (Modifier) -> Unit>(
+        { m -> SwitchTile("Wi-Fi", if (!wifi.enabled) "Off" else wifi.name ?: if (wifi.connected) "Connected" else "On", wifi.enabled, m, toggleWifi) },
+        if (bt.available) { m -> SwitchTile("Bluetooth", if (!bt.enabled) "Off" else bt.connectedDevices?.firstOrNull() ?: "On", bt.enabled, m, toggleBluetooth) } else null,
+        { m -> SwitchTile("Mute", if (vol.muted) "On" else "Off", vol.muted, m) { volume.toggleMute() } },
+        if (battery.level >= 0) { m -> SwitchTile("Battery saver", if (battery.powerSave) "On" else "Off", battery.powerSave, m, toggleSaver) } else null,
+    )
+    Pairs(tiles) { tile, m -> tile(m) }
+
+    PanelSubtitle("More")
+    val pages = listOfNotNull(QuickPage.Network, QuickPage.Bluetooth.takeIf { bt.available }, QuickPage.Sound, QuickPage.Battery.takeIf { battery.level >= 0 })
+    Pairs(pages) { p, m -> PillButton(p.label, m.startIf(p == from)) { open(p) } }
+}
+
+/** [items] in rows of two, each as wide as the other. */
+@Composable
+private fun <T> Pairs(items: List<T>, item: @Composable (T, Modifier) -> Unit) {
+    items.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { item(it, Modifier.weight(1f)) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** An on/off switch: filled when on, and [state] says it in words (or what it's connected to). */
+@Composable
+private fun SwitchTile(label: String, state: String, on: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .clearAndSetSemantics { contentDescription = "$label, $state"; role = Role.Switch; toggleableState = ToggleableState(on); onClick { onToggle(); true } }
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (focused) Color.White else if (on) Lh.colors.accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.10f))
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.ButtonA) { onToggle(); true } else false }
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(label, color = if (focused) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(state, color = if (focused) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Silent with root; otherwise Android 10+ only allows its own floating Wi-Fi panel to switch it. */
+@Composable
+private fun rememberWifiSwitch(enabled: Boolean): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return { scope.launch { if (!RootRadios.setWifi(!enabled)) context.openFirst(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS) } }
+}
+
+/** Silent with root; without it, "on" is Android's small confirmation dialog over Lighthouse (not the settings app). */
+@Composable
+private fun rememberBluetoothSwitch(enabled: Boolean, onPermission: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val requestEnable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    return {
+        scope.launch {
+            if (RootRadios.setBluetooth(!enabled)) return@launch
+            when {
+                enabled -> context.openFirst(Settings.ACTION_BLUETOOTH_SETTINGS) // apps can't switch it off
+                !context.hasBluetoothPermission() -> onPermission()
+                else -> runCatching { requestEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    .onFailure { context.openFirst(Settings.ACTION_BLUETOOTH_SETTINGS) }
+            }
+        }
+    }
+}
+
+/** Silent with root; otherwise the system battery-saver screen (apps can't switch it). */
+@Composable
+private fun rememberBatterySaverSwitch(on: Boolean): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return { scope.launch { if (!RootRadios.setBatterySaver(!on)) context.openFirst(Settings.ACTION_BATTERY_SAVER_SETTINGS) } }
 }
 
 /** Wi-Fi, plus Ethernet when wired and Tailscale when it's installed. */
@@ -216,7 +340,6 @@ private fun NetworkPanel(first: FocusRequester) {
 @Composable
 private fun WifiSection(first: FocusRequester) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var epoch by remember { mutableIntStateOf(0) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { epoch++ }
     val wifi = rememberWifiState(resolveNameWithRoot = true, epoch = epoch)
@@ -229,10 +352,7 @@ private fun WifiSection(first: FocusRequester) {
         },
         if (wifi.connected) Lh.colors.text else Lh.colors.textMuted,
     )
-    // Silent with root; otherwise Android 10+ only allows its own floating Wi-Fi panel to switch it.
-    PillButton(if (wifi.enabled) "Turn Wi-Fi off" else "Turn Wi-Fi on", Modifier.focusRequester(first)) {
-        scope.launch { if (!RootRadios.setWifi(!wifi.enabled)) context.openFirst(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS) }
-    }
+    PillButton(if (wifi.enabled) "Turn Wi-Fi off" else "Turn Wi-Fi on", Modifier.focusRequester(first), rememberWifiSwitch(wifi.enabled))
     if (wifi.enabled) {
         PillButton("Choose network") { context.openFirst(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS) }
     }
@@ -309,24 +429,10 @@ private const val TAILSCALE_WAIT_MS = 10_000L
 @Composable
 private fun BluetoothPanel(first: FocusRequester, btEpoch: Int, onPermission: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val bt = rememberBluetoothState(btEpoch)
-    // Without root, "turn on" is Android's small confirmation dialog over Lighthouse (not the settings app).
-    val requestEnable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     PanelTitle("Bluetooth")
     StatusLine(if (bt.enabled) "On" else "Off", if (bt.enabled) Lh.colors.text else Lh.colors.textMuted)
-    PillButton(if (bt.enabled) "Turn Bluetooth off" else "Turn Bluetooth on", Modifier.focusRequester(first)) {
-        scope.launch {
-            val turningOn = !bt.enabled
-            if (RootRadios.setBluetooth(turningOn)) return@launch
-            when {
-                !turningOn -> context.openFirst(Settings.ACTION_BLUETOOTH_SETTINGS) // apps can't switch it off
-                !context.hasBluetoothPermission() -> onPermission()
-                else -> runCatching { requestEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-                    .onFailure { context.openFirst(Settings.ACTION_BLUETOOTH_SETTINGS) }
-            }
-        }
-    }
+    PillButton(if (bt.enabled) "Turn Bluetooth off" else "Turn Bluetooth on", Modifier.focusRequester(first), rememberBluetoothSwitch(bt.enabled, onPermission))
     if (bt.enabled) {
         when {
             bt.connectedDevices == null -> PillButton("Show connected devices", onClick = onPermission)
@@ -339,50 +445,35 @@ private fun BluetoothPanel(first: FocusRequester, btEpoch: Int, onPermission: ()
 }
 
 @Composable
-private fun VolumePanel(first: FocusRequester) {
+private fun SoundPanel(first: FocusRequester) {
     val context = LocalContext.current
     val settings = LocalAppSettings.current
     val (vol, control) = rememberVolume()
-    PanelTitle("Sound and brightness")
-    LevelSlider(
-        "Media volume", if (vol.muted) "Muted" else "${vol.level} / ${vol.max}",
-        position = if (vol.muted || vol.max == 0) 0f else vol.level / vol.max.toFloat(),
-        Modifier.focusRequester(first),
-        onStep = { up -> control.step(if (up) 1 else -1) }, onSet = { control.set((it * vol.max).roundToInt()) },
-    )
-    BrightnessSection()
+    val (brightness, screen) = rememberBrightness()
+    PanelTitle(QuickPage.Sound.label)
+    MediaVolumeSlider(vol, control, Modifier.focusRequester(first))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PillButton(if (vol.muted) "Unmute" else "Mute") { control.toggleMute() }
         PillButton("Haptics: ${if (settings.hapticsEnabled) "on" else "off"}") { settings.setHaptics(!settings.hapticsEnabled) }
     }
     PillButton("All volume controls") { context.openFirst(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS) }
+    brightness.adaptive?.takeIf { brightness.allowed }?.let { on ->
+        PillButton("Adaptive brightness: ${if (on) "on" else "off"}") { screen.setAdaptive(!on) }
+    }
+    PillButton("Display settings") { context.openFirst(Settings.ACTION_DISPLAY_SETTINGS) }
 }
 
 @Composable
-private fun BrightnessSection() {
-    val scope = rememberCoroutineScope()
-    val (brightness, control, refresh) = rememberBrightness()
-    val slider = remember { FocusRequester() }
-    var asked by remember { mutableStateOf(false) }
-    // The button goes away once it's allowed, so focus moves to the slider that takes its place.
-    LaunchedEffect(brightness.allowed) {
-        if (brightness.allowed && asked) { asked = false; withFrameNanos { }; runCatching { slider.requestFocus() } }
-    }
-    if (!brightness.allowed) {
-        StatusLine("To change the screen brightness, Lighthouse needs Android's \"Modify system settings\" permission.")
-        PillButton("Allow brightness control") { asked = true; scope.launch { control.allow(); refresh() } }
-        return
-    }
-    LevelSlider("Brightness", "${(brightness.position * 100).roundToInt()}%", brightness.position, Modifier.focusRequester(slider), onStep = control::step, onSet = control::set)
-    brightness.adaptive?.let { on ->
-        PillButton("Adaptive brightness: ${if (on) "on" else "off"}") { control.setAdaptive(!on) }
-    }
-}
+private fun MediaVolumeSlider(vol: VolumeState, control: VolumeControl, modifier: Modifier) = LevelSlider(
+    "Media volume", if (vol.muted) "Muted" else "${vol.level} / ${vol.max}",
+    position = if (vol.muted || vol.max == 0) 0f else vol.level / vol.max.toFloat(),
+    modifier,
+    onStep = { up -> control.step(if (up) 1 else -1) }, onSet = { control.set((it * vol.max).roundToInt()) },
+)
 
 @Composable
 private fun BatteryPanel(first: FocusRequester) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val b = rememberBatteryState()
     PanelTitle("Battery")
     StatusLine(
@@ -395,12 +486,7 @@ private fun BatteryPanel(first: FocusRequester) {
         Lh.colors.text,
     )
     StatusLine(listOfNotNull(b.temperatureC?.let { "Temperature %.0f °C".format(it) }, "Health ${b.health.lowercase()}").joinToString(" · "))
-    // Silent with root; otherwise the system battery-saver screen (apps can't switch it).
-    PillButton("Battery saver: ${if (b.powerSave) "on" else "off"}", Modifier.focusRequester(first)) {
-        scope.launch {
-            if (!RootRadios.setBatterySaver(!b.powerSave)) context.openFirst(Settings.ACTION_BATTERY_SAVER_SETTINGS)
-        }
-    }
+    PillButton("Battery saver: ${if (b.powerSave) "on" else "off"}", Modifier.focusRequester(first), rememberBatterySaverSwitch(b.powerSave))
     PillButton("Battery usage") { context.openFirst(Intent.ACTION_POWER_USAGE_SUMMARY, Settings.ACTION_BATTERY_SAVER_SETTINGS) }
 }
 
