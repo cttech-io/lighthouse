@@ -20,10 +20,23 @@ class BrightnessScaleTest {
         var raw = 1
         var presses = 0
         while (raw < 255) { val next = BrightnessScale.step(raw, up = true); assertTrue("$raw -> $next", next > raw); raw = next; presses++ }
-        assertTrue("$presses presses up", presses in 15..20)
+        assertTrue("$presses presses up", presses in 60..100)
         while (raw > 1) { val next = BrightnessScale.step(raw, up = false); assertTrue("$raw -> $next", next < raw); raw = next }
         assertEquals(255, BrightnessScale.step(255, up = true))
         assertEquals(1, BrightnessScale.step(1, up = false))
+    }
+
+    @Test fun aPressIsSmallAndHoldingIsQuick() {
+        for (raw in 1..254) {
+            val next = BrightnessScale.step(raw, up = true)
+            // As small as it can be stored, or about 1%.
+            assertTrue("$raw -> $next", next == raw + 1 || BrightnessScale.position(next) - BrightnessScale.position(raw) < 0.021f)
+        }
+        var raw = 1
+        var repeats = 0
+        while (raw < 255) { raw = BrightnessScale.step(raw, up = true, held = true); repeats++ }
+        assertTrue("$repeats repeats", repeats <= 34)
+        while (raw > 1) { val next = BrightnessScale.step(raw, up = false, held = true); assertTrue(next < raw); raw = next }
     }
 
     @Test fun everyValueCanBeSteppedFrom() {
