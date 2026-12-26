@@ -136,7 +136,7 @@ fun SetupWizard(vm: HomeViewModel, onFinish: () -> Unit) {
                             when (step) {
                                 0 -> {
                                     Text("Welcome to Lighthouse", color = Lh.colors.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                                    Note("A few quick steps: Lighthouse has already looked for your games and emulators, so mostly you just check what it found. Everything here can be changed later in Settings (Start).")
+                                    Note("A few quick steps: Lighthouse has already looked for your games and emulators, so mostly you just check what it found. Everything here can be changed later in Settings (Select).")
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         PillButton("Get started", firstMod) { next() }
                                         PillButton("Skip setup", onClick = ::finish)

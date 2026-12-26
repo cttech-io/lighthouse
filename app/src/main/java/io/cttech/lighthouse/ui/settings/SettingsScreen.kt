@@ -115,7 +115,7 @@ fun SettingsScreen(
                     when (e.key) {
                         Key.ButtonL1 -> { move(-1); true }
                         Key.ButtonR1 -> { move(+1); true }
-                        Key.ButtonStart -> { onClose(); true }
+                        Key.ButtonSelect -> { onClose(); true }
                         else -> false
                     }
                 }

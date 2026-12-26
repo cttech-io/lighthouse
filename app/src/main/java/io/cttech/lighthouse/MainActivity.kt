@@ -121,7 +121,7 @@ open class MainActivity : ComponentActivity() {
                 event.deviceId, event.scanCode, event.flags, event.source),
         )
         // Android turns an unhandled Start into DPAD_CENTER (Generic.kcm fallback), which "presses" whatever is
-        // focused: Start in the app drawer opened the highlighted app. Start only ever means Settings here.
+        // focused: Start in the app drawer opened the highlighted app. Start only ever means Options here.
         return handled || event.keyCode == KeyEvent.KEYCODE_BUTTON_START
     }
 

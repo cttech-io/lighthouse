@@ -56,7 +56,7 @@ import io.cttech.lighthouse.ui.components.trapFocus
 /**
  * Search the whole library (every shelf, not hidden items), with filters for platform, played and
  * favourites. Opens straight into typing; Y goes back to the text, L1/R1 step through the platforms,
- * B closes. Cards behave as on the shelves: A plays, X favourites, Select opens the game menu.
+ * B closes. Cards behave as on the shelves: A plays, X favourites, Start opens the game menu.
  *
  * [overlays] are the pop-ups a card can open (game menu, cover picker, launch problem). They're drawn
  * inside this page because it keeps focus to itself, which would refuse them focus if drawn outside.
@@ -92,7 +92,7 @@ internal fun SearchScreen(
         if (ids.size > 1) ticks.move()
     }
 
-    ProvideHints(listOf("B" to "Close", "Y" to "Type", ButtonGlyphs.SELECT to "Options", "X" to "Favourite", "A" to "Play")) {
+    ProvideHints(listOf("B" to "Close", "Y" to "Type", ButtonGlyphs.START to "Options", "X" to "Favourite", "A" to "Play")) {
         when (it) {
             "B" -> onClose()
             "Y" -> editRequest++

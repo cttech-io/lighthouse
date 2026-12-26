@@ -77,7 +77,7 @@ fun CoverCard(
     onFocused: () -> Unit,
     onLaunch: () -> Unit,
     onToggleFavourite: () -> Unit,
-    /** Select button or long-press: game options (change cover…). */
+    /** Start button or long-press: game options (change cover…). */
     onOptions: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -134,7 +134,7 @@ fun CoverCard(
                 when (event.key) {
                     Key.ButtonA -> { onLaunch(); true }
                     Key.ButtonX -> { onToggleFavourite(); true }
-                    Key.ButtonSelect -> { onOptions(); true }
+                    Key.ButtonStart -> { onOptions(); true }
                     else -> false
                 }
             }

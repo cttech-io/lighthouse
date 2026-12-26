@@ -87,7 +87,7 @@ data class DrawerApp(val label: String, val packageName: String, val activity: S
 /**
  * Every launchable app on the device, including ones Lighthouse keeps off its shelves (system apps,
  * hidden items). Opening from here doesn't touch the layout or "Continue playing". B closes.
- * Select (or long-press) on an app opens its menu: App info, Uninstall, Hide / Unhide.
+ * Start (or long-press) on an app opens its menu: App info, Uninstall, Hide / Unhide.
  *
  * [hiddenState] says whether Lighthouse knows the app: null = not in its library (system apps, so nothing
  * to hide), otherwise whether it is currently hidden.
@@ -117,7 +117,7 @@ fun AppDrawer(hiddenState: (String) -> Boolean?, onSetHidden: (String, Boolean) 
         if (q.isBlank()) apps else apps.filter { TitleCleaner.sortKey(it.label).contains(q) }
     }
     val first = remember { FocusRequester() }
-    ProvideHints(listOf("B" to "Close", ButtonGlyphs.SELECT to "Options", "A" to "Open")) { if (it == "B") onClose() }
+    ProvideHints(listOf("B" to "Close", ButtonGlyphs.START to "Options", "A" to "Open")) { if (it == "B") onClose() }
 
     Box(
         Modifier
@@ -185,7 +185,7 @@ private fun AppMenu(app: DrawerApp, hidden: Boolean?, onOpen: () -> Unit, onSetH
             .background(Color.Black.copy(alpha = 0.6f))
             .clickable(indication = null, interactionSource = null, onClick = onClose)
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.ButtonB, Key.Escape, Key.ButtonSelect)) { onClose(); true } else false
+                if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.ButtonB, Key.Escape, Key.ButtonStart)) { onClose(); true } else false
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -258,7 +258,7 @@ private fun AppTile(app: DrawerApp, modifier: Modifier, onMenu: () -> Unit, onOp
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
                     Key.ButtonA -> { onOpen(); true }
-                    Key.ButtonSelect -> { onMenu(); true }
+                    Key.ButtonStart -> { onMenu(); true }
                     else -> false
                 }
             }
