@@ -125,7 +125,7 @@ fun TopBar(
             Spacer(Modifier.width(if (big) 40.dp else if (compact) 12.dp else 24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalCompactChrome provides compact) {
-                    status() // Wi-Fi · Bluetooth · Volume · Battery
+                    status() // Search · Quick settings
                 }
                 Spacer(Modifier.width(if (compact) 8.dp else 14.dp))
                 Clock(if (compact) 13.sp else 15.sp)

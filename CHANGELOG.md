@@ -3,7 +3,8 @@
 ## 0.5.0 (in testing)
 
 **New**
-- **Screen brightness in the top bar**: press the volume icon for a brightness slider under the volume, plus adaptive brightness on devices with a light sensor. It needs Android's "Modify system settings" permission, which the panel asks for (one press with root).
+- **One Quick Settings panel.** The network, Bluetooth, volume and battery icons in the top bar are now one button. It opens sliders for brightness and volume, switches for Wi-Fi, Bluetooth, mute and battery saver, and the full panels under More. The D-pad has one stop there instead of four.
+- **Screen brightness**, with adaptive brightness on devices with a light sensor. It stays the same in games. Android's "Modify system settings" permission is needed, which the panel asks for (one press with root).
 - **Multi-disc games ask which disc to play** when they have no `.m3u` playlist. Before, only the first disc could be started. The list opens on the disc you played last. Games with a playlist still start straight away.
 - **Rename a game** from its options menu. The new name is shown and sorted by everywhere in Lighthouse; the file keeps its name, and "Use the original" undoes it.
 - **Write your own description** for games no database knows, such as ROM hacks: Details → Add description, then type or paste it. It shows on the details page and in List + Details, is kept when you delete downloaded game info, and is part of backups.
@@ -21,7 +22,7 @@
 - **A copy number after the tags isn't part of the name**: "Pokemon - Silver Version (UE) [C][!] 1.zip" is Pokemon: Silver Version.
 - **The details page keeps its focus after Get game info.** The button went away when pressed, and the D-pad then did nothing until you pressed B.
 - **Play time counts when you go back to a game from recents.** It used to stop the first time you returned to Lighthouse. A game's time ends when its app starts another game, when you open that app by itself from the app drawer, or after a day.
-- **Closing a top bar panel goes back to the icon you opened it from**, rather than to the first game.
+- **Closing Quick Settings goes back to its button**, rather than to the first game.
 - **The clock is right as soon as the device wakes.** It could show the old time for up to a minute.
 - An app in the drawer that can't be opened shows a message instead of closing Lighthouse.
 
