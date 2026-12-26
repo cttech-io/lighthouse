@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------- Wi-Fi
 
@@ -171,12 +172,27 @@ fun rememberBluetoothState(permissionEpoch: Int = 0): BluetoothState {
 
 data class VolumeState(val level: Int, val max: Int, val muted: Boolean)
 
+/**
+ * How far the volume slider moves, like the brightness one: a press is 1%, and holding goes 3% a repeat. Android only has
+ * whole levels, often just 15 for the full range: there a press is one level, and holding waits between levels so it can
+ * be stopped where it's wanted.
+ */
+internal object VolumeSteps {
+    fun levels(max: Int, repeat: Int): Int =
+        if (repeat <= 0) (max / 100f).roundToInt().coerceAtLeast(1) else held(max, repeat) - held(max, repeat - 1)
+
+    private fun held(max: Int, repeats: Int) = repeats * max * 3 / 100
+}
+
 class VolumeControl(private val audio: AudioManager) {
-    fun step(delta: Int) = audio.adjustStreamVolume(
-        AudioManager.STREAM_MUSIC,
-        if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-        0, // no system UI: Lighthouse shows its own slider
-    )
+    /** A press ([repeat] 0) or the [repeat]th repeat while the button is held; see [VolumeSteps]. */
+    fun step(up: Boolean, repeat: Int) = repeat(VolumeSteps.levels(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), repeat)) {
+        audio.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+            0, // no system UI: Lighthouse shows its own slider
+        )
+    }
     fun toggleMute() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
     /** Absolute level (dragging the slider). Unmutes, like a hardware volume press. */
     fun set(level: Int) {

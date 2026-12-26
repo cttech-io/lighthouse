@@ -4,7 +4,7 @@
 
 **New**
 - **One Quick Settings panel.** The network, Bluetooth, volume and battery icons in the top bar are now one button. It opens sliders for brightness and volume, switches for Wi-Fi, Bluetooth, mute and battery saver, and the full panels under More. The D-pad has one stop there instead of four.
-- **Screen brightness**, with adaptive brightness on devices with a light sensor. It stays the same in games. A press moves it by 1%; hold to go faster. Android's "Modify system settings" permission is needed, which the panel asks for (one press with root).
+- **Screen brightness**, with adaptive brightness on devices with a light sensor. It stays the same in games. A press moves it by 1%; hold to go faster. The volume slider works the same way, as finely as Android allows: many devices only have 15 volume levels. Android's "Modify system settings" permission is needed, which the panel asks for (one press with root).
 - **Multi-disc games ask which disc to play** when they have no `.m3u` playlist. Before, only the first disc could be started. The list opens on the disc you played last. Games with a playlist still start straight away.
 - **Rename a game** from its options menu. The new name is shown and sorted by everywhere in Lighthouse; the file keeps its name, and "Use the original" undoes it.
 - **Write your own description** for games no database knows, such as ROM hacks: Details → Add description, then type or paste it. It shows on the details page and in List + Details, is kept when you delete downloaded game info, and is part of backups.
