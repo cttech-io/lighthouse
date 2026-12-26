@@ -235,7 +235,7 @@ private fun MainPage(first: FocusRequester, from: QuickPage?, btEpoch: Int, onBt
     if (brightness.allowed) {
         LevelSlider(
             "Brightness", "${(brightness.position * 100).roundToInt()}%", brightness.position,
-            Modifier.focusRequester(slider).startIf(from == null), onStep = control::step, onSet = control::set,
+            Modifier.focusRequester(slider).startIf(from == null), onStep = { up, repeat -> control.step(up, held = repeat > 0) }, onSet = control::set,
         )
     } else {
         StatusLine("To change the screen brightness, Lighthouse needs Android's \"Modify system settings\" permission.")
@@ -468,7 +468,7 @@ private fun MediaVolumeSlider(vol: VolumeState, control: VolumeControl, modifier
     "Media volume", if (vol.muted) "Muted" else "${vol.level} / ${vol.max}",
     position = if (vol.muted || vol.max == 0) 0f else vol.level / vol.max.toFloat(),
     modifier,
-    onStep = { up, _ -> control.step(if (up) 1 else -1) }, onSet = { control.set((it * vol.max).roundToInt()) },
+    onStep = control::step, onSet = { control.set((it * vol.max).roundToInt()) },
 )
 
 @Composable
@@ -500,7 +500,7 @@ private fun formatDuration(ms: Long): String {
  * from 0 to 1; [value] is how it's written ("8 / 15", "60%").
  */
 @Composable
-private fun LevelSlider(label: String, value: String, position: Float, modifier: Modifier = Modifier, onStep: (up: Boolean, held: Boolean) -> Unit, onSet: (Float) -> Unit) {
+private fun LevelSlider(label: String, value: String, position: Float, modifier: Modifier = Modifier, onStep: (up: Boolean, repeat: Int) -> Unit, onSet: (Float) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val set by rememberUpdatedState(onSet)
     Column(modifier
@@ -508,10 +508,10 @@ private fun LevelSlider(label: String, value: String, position: Float, modifier:
         .onFocusChanged { focused = it.isFocused }
         .onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-            val held = e.nativeKeyEvent.repeatCount > 0
+            val repeat = e.nativeKeyEvent.repeatCount // 0 for the press itself, then counts while it's held
             when (e.key) {
-                Key.DirectionLeft -> { onStep(false, held); true }
-                Key.DirectionRight -> { onStep(true, held); true }
+                Key.DirectionLeft -> { onStep(false, repeat); true }
+                Key.DirectionRight -> { onStep(true, repeat); true }
                 else -> false
             }
         }
