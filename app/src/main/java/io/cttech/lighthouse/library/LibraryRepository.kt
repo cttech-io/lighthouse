@@ -250,8 +250,13 @@ class LibraryRepository(
 
     /** Lighthouse is back in front: measures every open session so far. Ones started over a day ago end. */
     fun updateSessions() {
-        val now = System.currentTimeMillis()
-        scope.launch { sessionLock.withLock { measureSessions(now) { PlayTime.isOver(it.startedAt, now) } } }
+        scope.launch {
+            sessionLock.withLock {
+                // Read in here: a game started while this waited would look like one from the future, and be ended.
+                val now = System.currentTimeMillis()
+                measureSessions(now) { PlayTime.isOver(it.startedAt, now) }
+            }
+        }
     }
 
     private suspend fun measureSessions(now: Long, ends: (SessionEntity) -> Boolean) {
