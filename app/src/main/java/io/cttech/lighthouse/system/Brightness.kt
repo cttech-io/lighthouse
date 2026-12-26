@@ -45,14 +45,19 @@ internal object BrightnessScale {
         return (MIN + light * (MAX - MIN)).roundToInt().coerceIn(MIN, MAX)
     }
 
-    /** One press up or down from [raw]. Several positions near the dark end store the same value, so it goes on until it changes. */
-    fun step(raw: Int, up: Boolean): Int {
+    /**
+     * One press up or down from [raw]: 1% of the slider, or [HELD] times that for each repeat while the button is held.
+     * Several positions near the dark end store the same value, so it goes on until it changes.
+     */
+    fun step(raw: Int, up: Boolean, held: Boolean = false): Int {
+        val by = if (held) HELD else 1
         val steps = (position(raw) * STEPS).roundToInt()
-        val range = if (up) steps + 1..STEPS else steps - 1 downTo 0
+        val range = if (up) steps + by..STEPS else steps - by downTo 0
         return range.map { raw(it / STEPS.toFloat()) }.firstOrNull { if (up) it > raw else it < raw } ?: if (up) MAX else MIN
     }
 
-    private const val STEPS = 20
+    private const val STEPS = 100
+    private const val HELD = 3
 }
 
 /** [adaptive] is null on a device without a light sensor. */
@@ -72,7 +77,7 @@ class BrightnessControl(private val context: Context) {
 
     private fun mode() = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
 
-    fun step(up: Boolean) = put(Settings.System.SCREEN_BRIGHTNESS, BrightnessScale.step(read().raw, up))
+    fun step(up: Boolean, held: Boolean) = put(Settings.System.SCREEN_BRIGHTNESS, BrightnessScale.step(read().raw, up, held))
     fun set(position: Float) = put(Settings.System.SCREEN_BRIGHTNESS, BrightnessScale.raw(position))
     fun setAdaptive(on: Boolean) = put(
         Settings.System.SCREEN_BRIGHTNESS_MODE,
