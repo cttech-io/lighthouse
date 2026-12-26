@@ -18,7 +18,8 @@ import androidx.compose.ui.unit.dp
 
 // Hand-drawn status glyphs on a 24-unit grid; no icon-font dependency.
 
-private val Off = Color.White.copy(alpha = 0.32f)
+/** The parts that are off or unlit: a faint [tint], so they show on the white focus pill (black icons) as well. */
+private fun off(tint: Color) = tint.copy(alpha = 0.32f)
 
 private fun DrawScope.u(v: Float) = v * size.minDimension / 24f
 private fun DrawScope.stroke(w: Float = 2f) = Stroke(width = u(w), cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -29,10 +30,10 @@ fun WifiGlyph(enabled: Boolean, connected: Boolean, level: Int, tint: Color, siz
     Canvas(Modifier.size(size)) {
         val c = Offset(u(12f), u(19f))
         val lit = if (enabled && connected) level.coerceIn(1, 4) else 0
-        drawCircle(if (lit >= 1) tint else Off, radius = u(1.8f), center = c)
+        drawCircle(if (lit >= 1) tint else off(tint), radius = u(1.8f), center = c)
         listOf(5f, 9.5f, 14f).forEachIndexed { i, r ->
             drawArc(
-                color = if (lit >= i + 2) tint else Off,
+                color = if (lit >= i + 2) tint else off(tint),
                 startAngle = -135f, sweepAngle = 90f, useCenter = false,
                 topLeft = Offset(c.x - u(r), c.y - u(r)), size = Size(u(r) * 2, u(r) * 2),
                 style = stroke(2.2f),
@@ -78,7 +79,7 @@ fun VpnBadge(tint: Color, size: Dp = 22.dp) {
 @Composable
 fun BluetoothGlyph(enabled: Boolean, connected: Boolean, tint: Color, size: Dp = 22.dp) {
     Canvas(Modifier.size(size)) {
-        val col = if (enabled) tint else Off
+        val col = if (enabled) tint else off(tint)
         val p = Path().apply {
             moveTo(u(7f), u(7f)); lineTo(u(17f), u(16.5f)); lineTo(u(12f), u(21.5f)); lineTo(u(12f), u(2.5f))
             lineTo(u(17f), u(7.5f)); lineTo(u(7f), u(17f))
