@@ -6,8 +6,8 @@ while read -r -u 3 name w h dpi; do
   ./compat.sh profile $PORT $w $h $dpi >/dev/null
   ./compat.sh shot $PORT "$TAG-$name-1home" >/dev/null
   ./compat.sh keys $PORT R1 R1 R1 R1 >/dev/null; ./compat.sh shot $PORT "$TAG-$name-2tab" >/dev/null
-  ./compat.sh keys $PORT START >/dev/null; sleep 1; ./compat.sh shot $PORT "$TAG-$name-3settings" >/dev/null
-  ./compat.sh keys $PORT B SELECT >/dev/null; sleep 1; ./compat.sh shot $PORT "$TAG-$name-4options" >/dev/null
+  ./compat.sh keys $PORT SELECT >/dev/null; sleep 1; ./compat.sh shot $PORT "$TAG-$name-3settings" >/dev/null
+  ./compat.sh keys $PORT B START >/dev/null; sleep 1; ./compat.sh shot $PORT "$TAG-$name-4options" >/dev/null
   ./compat.sh keys $PORT B HOME >/dev/null
   echo "done $name"
 done 3<<PROFILES

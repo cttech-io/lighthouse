@@ -13,7 +13,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 | | |
 |---|---|
 | ![A PS2 tab in List + Details: Shadow of the Colossus](docs/screenshots/list.png) | ![Details page: Hollow Knight: Silksong](docs/screenshots/details.png) |
-| List + Details: the focused game's cover, info and description | A game's details page (Select → Details), here with info from the Steam store |
+| List + Details: the focused game's cover, info and description | A game's details page (Start → Details), here with info from the Steam store |
 | ![GBA tab in Grid view with box art](docs/screenshots/tab-gba.png) | ![N64 tab in Carousel view](docs/screenshots/tab.png) |
 | Grid view, with box art found automatically | Carousel view (Y switches between List, Carousel and Grid) |
 | ![Settings → Appearance: themes and fonts](docs/screenshots/settings.png) | ![First-run setup: ROM folders found automatically](docs/screenshots/setup.png) |
@@ -45,7 +45,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Your own images first (a picture named like the ROM, or in `Lighthouse/covers/<platform>/`).
 - Then, if you allow it: libretro box art, or SteamGridDB with a free API key. You can send the key from your phone by scanning a QR code.
 - A cover picker for anything you want to change: select the cover on a game's details page.
-- A details page for each game (Select → Details): genre, release date, developer, players and a description (from the libretro database for ROMs, the Steam store for Android and PC games, and Wikipedia for anything they miss), fetched when you ask or automatically, plus your play time and the emulator it opens in.
+- A details page for each game (Start → Details): genre, release date, developer, players and a description (from the libretro database for ROMs, the Steam store for Android and PC games, and Wikipedia for anything they miss), fetched when you ask or automatically, plus your play time and the emulator it opens in.
 
 **HOME and navigation**
 - HOME page rows: Favourites, Continue playing, Recently added, Streaming, On your PC, Platforms. Reorder or hide any of them.
@@ -69,8 +69,8 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 | X | Favourite |
 | Y | Switch layout: List + Details, Carousel, Grid |
 | L1 / R1 | Previous / next tab |
-| Start | Settings |
-| Select (or long-press) | Game options: details, favourite, collections, emulator, hide |
+| Select | Settings |
+| Start (or long-press) | Game options: details, favourite, collections, emulator, hide |
 | Home | Back to HOME |
 
 Settings → Controls has a Nintendo-style layout that swaps A and B everywhere.

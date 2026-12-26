@@ -208,7 +208,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     // laid out yet, or focus lost after returning from another app), bump the token so the shelf re-claims it.
     LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
     // Whenever the background itself ends up holding focus (after a restart or an update, or returning from
-    // another app), hand it straight back to a card: otherwise A/X/Select do nothing until a D-pad press.
+    // another app), hand it straight back to a card: otherwise A/X/Start do nothing until a D-pad press.
     LaunchedEffect(rootFocused) { if (rootFocused && !overlay) { kotlinx.coroutines.delay(150); refocusToken++ } }
     fun openSearch() {
         searchPlatform = (tab as? HomeTab.PlatformTab)?.platform?.id
@@ -231,7 +231,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 if (event.type != KeyEventType.KeyDown || overlay) return@onPreviewKeyEvent false
                 // Moving a favourite: the lifted card takes every button (◀ ▶ move it, A or B put it down).
                 if (movingFavourite != null) return@onPreviewKeyEvent false
-                if (event.key == Key.ButtonStart) { vm.refreshSettingsInfo(); menuOpen = true; return@onPreviewKeyEvent true }
+                if (event.key == Key.ButtonSelect) { vm.refreshSettingsInfo(); menuOpen = true; return@onPreviewKeyEvent true }
                 // B with nothing open: the app drawer (like a console's "all software" list).
                 if (event.key == Key.ButtonB) { drawerOpen = true; return@onPreviewKeyEvent true }
                 // A press that lands on the background (no card focused yet) restores focus instead of being lost.
@@ -536,15 +536,15 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             onTap = { b ->
                 when (b) {
                     "B" -> drawerOpen = true
-                    ButtonGlyphs.START -> { vm.refreshSettingsInfo(); menuOpen = true }
+                    ButtonGlyphs.SELECT -> { vm.refreshSettingsInfo(); menuOpen = true }
                     "Y" -> if (tab is HomeTab.Home) openSearch() else vm.toggleLayout()
                 }
             },
             hints = buildList {
                 add("B" to "Apps")
                 add("Y" to if (tab is HomeTab.Home) "Search" else nextLayout(settings.layout).label)
-                add(ButtonGlyphs.START to "Settings")
-                add(ButtonGlyphs.SELECT to "Options")
+                add(ButtonGlyphs.SELECT to "Settings")
+                add(ButtonGlyphs.START to "Options")
                 add("X" to "Favourite")
                 add("A" to "Play")
             },
@@ -706,7 +706,7 @@ internal val LocalRefocusToken = androidx.compose.runtime.compositionLocalOf { 0
 
 private val DPadKeys = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 /** Buttons a focused card handles (Play, Favourite, Options): lost if no card has focus yet. */
-private val CardKeys = setOf(Key.ButtonA, Key.ButtonX, Key.ButtonSelect)
+private val CardKeys = setOf(Key.ButtonA, Key.ButtonX, Key.ButtonStart)
 
 @Composable
 private fun EmptyShelf(tab: HomeTab, refocus: Boolean) {

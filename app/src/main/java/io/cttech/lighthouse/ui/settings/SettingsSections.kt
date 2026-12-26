@@ -262,7 +262,7 @@ internal fun LibraryAppsSection(vm: HomeViewModel, info: LibraryInfo, hasAccess:
 @Composable
 internal fun CollectionsSection(vm: HomeViewModel, collections: List<io.cttech.lighthouse.model.GameCollection>) {
     SectionTitle("Collections")
-    Note("Your own shelves, each a row on HOME (order them under Home sections above). Add games from their options: Select, or long-press. Rename one with A on its name.")
+    Note("Your own shelves, each a row on HOME (order them under Home sections above). Add games from their options: Start, or long-press. Rename one with A on its name.")
     collections.forEach { c ->
         key(c.id) {
             var name by remember(c.name) { mutableStateOf(c.name) }
@@ -298,7 +298,7 @@ internal fun HiddenRow(hidden: List<Game>, onUnhide: (Game) -> Unit) {
     val current = androidx.compose.runtime.rememberUpdatedState(hidden)
     SettingRow(
         "Hidden", if (hidden.isEmpty()) "None" else "${hidden.size} · Show list", Modifier.focusRequester(r),
-        note = "Hide apps or games from their options (Select, or long-press). A here lists them; A on one brings it back.",
+        note = "Hide apps or games from their options (Start, or long-press). A here lists them; A on one brings it back.",
     ) {
         if (hidden.isEmpty()) return@SettingRow
         overlay.show(r) {
@@ -485,7 +485,7 @@ private fun GameInfoRows(vm: HomeViewModel) {
         options = io.cttech.lighthouse.system.GameInfoMode.entries,
         selected = settings.gameInfoMode,
         display = { if (it == io.cttech.lighthouse.system.GameInfoMode.Automatic) "Automatically" else "When I ask" },
-        note = "For each game's details page (Select → Details). ROMs: the libretro database, downloaded once per platform " +
+        note = "For each game's details page (Start → Details). ROMs: the libretro database, downloaded once per platform " +
             "(1–8 MB). Android, Moonlight and DroidDeck / GameNative games: the game's Steam store page, looked up by name. " +
             "Games neither knows (some big PS2 games, Xbox 360, mobile-only games): Wikipedia and Wikidata. " +
             "Automatically: fetched for your whole library now and after each scan. When I ask: only when you press Get game info.",

@@ -236,7 +236,7 @@ private fun GridChoice(grid: SteamGridDb.Grid, modifier: Modifier, label: String
     }
 }
 
-/** Select / long-press on a game: quick actions. B closes. */
+/** Start / long-press on a game: quick actions. B closes. */
 @Composable
 fun GameOptionsSheet(
     game: Game,
@@ -269,7 +269,7 @@ fun GameOptionsSheet(
             .background(Color.Black.copy(alpha = 0.6f))
             .clickable(indication = null, interactionSource = null, onClick = onClose) // tap outside closes
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.ButtonB, Key.Escape, Key.ButtonSelect)) { onClose(); true } else false
+                if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.ButtonB, Key.Escape, Key.ButtonStart)) { onClose(); true } else false
             },
         contentAlignment = Alignment.Center,
     ) {

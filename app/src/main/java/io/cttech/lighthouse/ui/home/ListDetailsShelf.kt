@@ -68,7 +68,7 @@ import java.io.File
 
 /**
  * List + Details: game names down the left (▲ ▼), and the focused game's cover, facts and description on the
- * right. The buttons are the cards' (A plays, X favourites, Select opens the game menu, where Details opens
+ * right. The buttons are the cards' (A plays, X favourites, Start opens the game menu, where Details opens
  * the full page). Game info is shown when it's already on the device; this layout never goes online by itself
  * (automatic game info fetches it for the whole library).
  */
@@ -166,7 +166,7 @@ private fun ListRow(
                 when (e.key) {
                     Key.ButtonA -> { onLaunch(); true }
                     Key.ButtonX -> { onToggleFavourite(); true }
-                    Key.ButtonSelect -> { onOptions(); true }
+                    Key.ButtonStart -> { onOptions(); true }
                     else -> false
                 }
             }
@@ -265,7 +265,7 @@ private fun DetailsPane(
                 )
             } else if (infoKnown) {
                 Text(
-                    "Select → Details for more about this game.",
+                    "Start → Details for more about this game.",
                     color = Lh.colors.textMuted.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp),
                 )
             }

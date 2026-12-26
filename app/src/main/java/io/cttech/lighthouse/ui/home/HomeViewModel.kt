@@ -233,9 +233,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    // --- Game options (Select / long-press) ---------------------------------------------------------
+    // --- Game options (Start / long-press) ---------------------------------------------------------
     private val _optionsFor = MutableStateFlow<Game?>(null)
-    /** Game whose options sheet is open (Select / long-press). */
+    /** Game whose options sheet is open (Start / long-press). */
     val optionsFor: StateFlow<Game?> = _optionsFor
     fun openOptions(game: Game) { _optionsFor.value = game }
     fun closeOptions() { _optionsFor.value = null }
