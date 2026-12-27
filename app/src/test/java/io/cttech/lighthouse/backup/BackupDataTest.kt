@@ -134,6 +134,12 @@ class KeyMatcherMovedTest {
     }
 
     @Test
+    fun aCollectionsSecondGameNeedsItsFolderToo() {
+        val m = KeyMatcher(listOf("ps3|/storage/emulated/0/PS3/Disgaea Collection/PS3_GM01"))
+        assertNull(m.moved("ps3|/storage/1234-ABCD/PS3/Sly Collection/PS3_GM01"))
+    }
+
+    @Test
     fun aFirstDiscBecomesItsPlaylist() {
         val m3u = "ps1|/storage/emulated/0/PS1/Final Fantasy VII (USA).m3u"
         assertEquals(m3u, KeyMatcher(listOf(m3u)).map("ps1|/storage/1234-ABCD/PS1/Final Fantasy VII (USA) (Disc 1).chd"))

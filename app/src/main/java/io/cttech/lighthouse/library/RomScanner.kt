@@ -35,9 +35,9 @@ object RomScanner {
         val parts = files.map { it.file }.filter { it.extension.lowercase() in SHEETS }
             .flatMapTo(HashSet()) { sheet -> runCatching { RomCompanions.of(sheet) }.getOrDefault(emptyList()).map { it.path } }
         val roms = linkedMapOf<Pair<String, String>, ScannedRom>() // title and hack -> the first copy wins, unless a later one is preferred
-        for ((f, size, modified) in files) {
+        for ((f, size, modified, name) in files) {
             if (parts.isNotEmpty() && runCatching { f.canonicalPath }.getOrDefault(f.path) in parts) continue
-            val title = TitleCleaner.clean(f.name)
+            val title = TitleCleaner.clean(name)
             val sortKey = TitleCleaner.sortKey(title)
             val key = sortKey to hackTag.find(f.name)?.groupValues?.get(1)?.trim().orEmpty()
             val kept = roms[key]
@@ -59,11 +59,17 @@ object RomScanner {
 
     private val SHEETS = setOf("m3u", "cue")
 
-    private data class Found(val file: File, val size: Long, val modified: Long)
+    /** [name] is what the title is made from, with a file type at the end. */
+    private data class Found(val file: File, val size: Long, val modified: Long, val name: String = file.name)
 
     private fun walk(platform: PlatformDef, dir: File, depth: Int, out: MutableList<Found>) {
         if (depth > MAX_DEPTH) return
         val entries = dir.listFiles() ?: return
+        if (platform.folderGames) Ps3Folder.games(dir, entries)?.let { games ->
+            // No size: adding up a game's thousands of files would take longer than the rest of the scan.
+            games.mapTo(out) { Found(it.dir, 0, it.dir.lastModified(), "${it.title ?: it.dir.name}.ps3") }
+            return
+        }
         val names = entries.mapTo(HashSet()) { it.name.lowercase() }
         for (f in entries.sortedBy { it.name.lowercase() }) {
             if (f.name.startsWith(".")) continue

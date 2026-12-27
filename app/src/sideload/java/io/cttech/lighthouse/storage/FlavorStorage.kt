@@ -7,6 +7,7 @@ import android.os.Environment
 import android.os.FileObserver
 import android.util.Log
 import android.provider.Settings
+import io.cttech.lighthouse.library.Ps3Folder
 import java.io.File
 
 /** sideload flavour: "All files access" lets us read ROM folders directly and watch them for changes. */
@@ -68,6 +69,6 @@ private class FileObserverWatcher(private val onChange: (String) -> Unit) : Libr
         if (depth > 5 || !dir.isDirectory || dir.name.startsWith(".")) return
         visit(dir)
         // Games are told by their names: asking storage about each one takes seconds in a big folder.
-        dir.listFiles()?.filter { it.extension.lowercase() !in romExtensions && it.isDirectory }?.forEach { walkDirs(it, depth + 1, visit) }
+        dir.listFiles()?.filter { it.extension.lowercase() !in romExtensions && !it.name.equals(Ps3Folder.DATA_DIR, ignoreCase = true) && it.isDirectory }?.forEach { walkDirs(it, depth + 1, visit) }
     }
 }

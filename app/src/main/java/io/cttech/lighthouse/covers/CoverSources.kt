@@ -8,6 +8,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import io.cttech.lighthouse.library.romName
 import io.cttech.lighthouse.system.readBounded
 
 private const val TAG = "LighthouseCovers"
@@ -194,7 +195,7 @@ object LibretroThumbnails {
     /** Where the box art could be, best guess first. */
     internal fun candidateUrls(platformId: String, romPath: String): List<String> {
         val names = systems[platformId] ?: return emptyList()
-        val base = File(romPath).nameWithoutExtension
+        val base = File(romPath).romName
         // Exact name first, then without version/revision tags, then with only the first tag group.
         val candidates = linkedSetOf(
             base,
@@ -218,11 +219,11 @@ object ManualCovers {
     fun find(platformId: String, title: String, locator: String, isApp: Boolean, roots: List<File>): File? {
         if (!isApp) {
             val rom = File(locator)
-            exts.firstNotNullOfOrNull { e -> File(rom.parentFile, "${rom.nameWithoutExtension}.$e").takeIf { it.isFile } }?.let { return it }
+            exts.firstNotNullOfOrNull { e -> File(rom.parentFile, "${rom.romName}.$e").takeIf { it.isFile } }?.let { return it }
         }
         val names = buildList {
             add(title); add(title.replace(":", " -")); add(title.replace(":", ""))
-            if (isApp) add(locator) else add(File(locator).nameWithoutExtension)
+            if (isApp) add(locator) else add(File(locator).romName)
         }
         for (root in roots) {
             val dir = File(root, "Lighthouse/covers/$platformId")

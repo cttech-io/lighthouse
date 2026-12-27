@@ -14,6 +14,8 @@ data class PlatformDef(
     val folderNames: Set<String> = emptySet(),
     /** Switch-style dumps ship updates/DLC next to base games; those files are skipped. */
     val skipUpdatesAndDlc: Boolean = false,
+    /** Games can also be a folder of files (see [Ps3Folder]). */
+    val folderGames: Boolean = false,
 )
 
 object PlatformCatalog {
@@ -60,10 +62,10 @@ object PlatformCatalog {
         ),
         PlatformDef(
             "ps3", "PS3", Color(0xFF5C6BC0),
-            // .ps3: a title id, one per installed (.pkg) game, written by ARMSX3's Frontend Export. Folder games
-            // (PS3_GAME/USRDIR/EBOOT.BIN) aren't listed: every one would be called "EBOOT".
+            // .ps3: a title id, one per installed (.pkg) game, written by ARMSX3's Frontend Export.
             extensions = setOf("iso", "chd", "ps3"),
             folderNames = setOf("ps3", "playstation 3", "playstation3", "sony - playstation 3"),
+            folderGames = true,
         ),
         PlatformDef(
             "xbox360", "Xbox 360", Color(0xFF52B043),

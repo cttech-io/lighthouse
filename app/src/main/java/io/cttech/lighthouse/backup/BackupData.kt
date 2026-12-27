@@ -189,7 +189,7 @@ class KeyMatcher(current: Collection<String>) {
     fun unmatched(keys: Collection<String>): List<String> = keys.filter { map(it) !in exact }
 
     private companion object {
-        val GENERIC_NAME = Regex("""[\[( ]*(disc|disk|cd|track|game|rom|eboot|boot|default|main|image)[ _-]*[\da-d]*[\]) ]*""", RegexOption.IGNORE_CASE)
+        val GENERIC_NAME = Regex("""[\[( ]*(disc|disk|cd|track|ps3_game|ps3_gm|game|rom|eboot|boot|default|main|image)[ _-]*[\da-d]*[\]) ]*""", RegexOption.IGNORE_CASE)
 
         fun locator(key: String) = key.substringAfter('|')
         fun isPath(key: String) = locator(key).startsWith("/")

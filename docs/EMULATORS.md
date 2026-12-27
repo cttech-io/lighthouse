@@ -19,7 +19,7 @@ Tested devices so far: **AYN Odin 2 Portal** (rooted), plus Android's emulator o
 | Switch | [Eden Nightly](https://git.eden-emu.dev/eden-ci/nightly/releases) | as Eden | 🟡 Expected | Same launch as Eden. |
 | Switch | [Lemon](https://github.com/Ghael-V/Lemon-Project/releases) | as Eden | 🟡 Expected | Opens compressed `.nsz` / `.xcz`. |
 | Switch | [Peanuts Native](https://github.com/igawa6/peanuts-native/releases) | `.nup` | 🟡 Expected | Games built by Peanuts Native always open in it; a game it hasn't built yet opens Peanuts on it. |
-| PS3 | [ARMSX3](https://github.com/ARMSX2/ARMSX3/releases) | `.iso` `.chd`, `.ps3` (Frontend Export) | 🟡 Expected | Folder games (`PS3_GAME/USRDIR/EBOOT.BIN`) aren't listed. |
+| PS3 | [ARMSX3](https://github.com/ARMSX2/ARMSX3/releases) | `.iso` `.chd`, `.ps3` (Frontend Export), game folders (`PS3_GAME/USRDIR/EBOOT.BIN`) | 🟡 Expected | A game folder is listed by the title in its `PARAM.SFO`. ARMSX3 opens it itself, so it needs access to that folder: All files access, or the folder added in ARMSX3. |
 | Xbox 360 | [Xendroid+](https://github.com/phforner0/Xendroid-Plus/releases) | `.iso` `.zar` | 🟡 Expected | |
 | PS2 | [ARMSX2](https://github.com/ARMSX2/ARMSX2/releases) | `.iso` `.chd` `.cso` `.zso` `.cue` `.bin` `.gz` | ✅ Tested | |
 | PS1 | [DuckStation](https://www.duckstation.org/) | `.cue` `.chd` `.pbp` `.m3u` `.iso` | 🟡 Expected | Fixed since the last device test: `.cue` + `.bin` games now get access to the whole folder. Needs a re-test. |

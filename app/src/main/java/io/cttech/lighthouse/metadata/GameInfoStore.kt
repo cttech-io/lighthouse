@@ -123,7 +123,7 @@ class GameInfoStore(
         } ?: return null
         val typed = nameEntries()[game.key]
         // A typed name first; if the database doesn't know it (it may be a Wikipedia title), the file still counts.
-        return typed?.let { index.find(null, it) } ?: index.find(game.path?.let { File(it).name }, game.lookupTitle)
+        return typed?.let { index.find(null, it) } ?: index.find(game.path?.let { p -> File(p).let { if (it.isDirectory) "${it.name}." else it.name } }, game.lookupTitle)
     }
 
     /** The libretro entry's description is missing or cut short ("…exploration...") and Wikipedia hasn't been asked. */
