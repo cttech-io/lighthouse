@@ -14,10 +14,12 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 |---|---|
 | ![A PS2 tab in List + Details: Shadow of the Colossus](docs/screenshots/list.png) | ![Details page: Hollow Knight: Silksong](docs/screenshots/details.png) |
 | List + Details: the focused game's cover, info and description | A game's details page (Start → Details), here with info from the Steam store |
+| ![A game's options in a panel on the right](docs/screenshots/menu.png) | ![Quick Settings: brightness, volume and switches](docs/screenshots/quick.png) |
+| Start opens a game's options | Quick Settings: brightness, volume, Wi-Fi, Bluetooth and more, from the top bar |
 | ![GBA tab in Grid view with box art](docs/screenshots/tab-gba.png) | ![N64 tab in Carousel view](docs/screenshots/tab.png) |
 | Grid view, with box art found automatically | Carousel view (Y switches between List, Carousel and Grid) |
-| ![Settings → Appearance: themes and fonts](docs/screenshots/settings.png) | ![First-run setup: ROM folders found automatically](docs/screenshots/setup.png) |
-| Settings, fully controller-driven: themes, fonts and layout | First-run setup finds your ROM folders |
+| ![HOME in the Daylight theme](docs/screenshots/daylight.png) | ![First-run setup: ROM folders found automatically](docs/screenshots/setup.png) |
+| Daylight, one of ten built-in themes | First-run setup finds your ROM folders |
 
 <sub>Game artwork and trademarks belong to their respective owners.</sub>
 
@@ -27,6 +29,8 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Detects platform folders under `Games/`, `ROMs/` or `Emulation/` on internal storage and SD cards, and watches them: copy a game in and it appears within seconds.
 - Platforms: **Switch (including games built by Peanuts Native), PS1, PS2, PSP, PS3, Xbox 360, DS, 3DS, GameCube, Wii, Dreamcast, GBA, GBC/GB, N64, NES, SNES, Mega Drive, Master System, Game Gear, PC Engine, Atari 2600**, plus your **Android games and apps**.
 - Cleans up No-Intro style names, skips BIOS files, keys, saves and Switch updates/DLC, and collapses duplicate copies across storage.
+- PS3 games kept as a folder (`PS3_GAME/USRDIR/EBOOT.BIN`) are listed by their real title.
+- Games on an SD card that's out stay in place, greyed out, until it's back.
 
 **PC games and streaming**
 - **DroidDeck** and **GameNative**: both apps keep a folder of one-file-per-game shortcuts in sync, and Lighthouse lists those games on their own tabs and launches them directly (Steam, Epic, GOG, Amazon and custom games).
@@ -36,9 +40,10 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 
 **Launching**
 - One button to play, using per-emulator launch profiles: **Eden**, **Eden Nightly** and **Lemon** (Switch), **Peanuts Native** (Switch `.nup` games), **DuckStation** (PS1), **ARMSX2** (PS2), **ARMSX3** (PS3), **PPSSPP** (PSP), **Xendroid+** (Xbox 360), **melonDS** (DS), **Azahar** (3DS), **Dolphin** (GameCube, Wii), **Flycast** (Dreamcast), **RetroArch** with PCSX ReARMed (PS1), mGBA (GBA/GBC), Mupen64Plus-Next (N64) and FCEUmm, Snes9x, Genesis Plus GX, Beetle PCE Fast and Stella (the 8- and 16-bit systems), **DroidDeck**, **GameNative**. You can choose the emulator per platform.
+- Multi-disc games ask which disc to play, unless they have an `.m3u` playlist.
 - Clear fixes when something's missing: emulator not installed, no storage permission, RetroArch core not downloaded.
 - [Emulator support table](docs/EMULATORS.md): which emulator each system uses, and which launches have been confirmed on a device.
-- **Help test it:** see [Testing Lighthouse](docs/TESTING.md), especially if you have a handheld other than the Odin 2 Portal.
+- **Help test it:** see [Testing Lighthouse](docs/TESTING.md), especially if you have a handheld other than an Odin 2 or Odin 3 Portal.
 - **Play time** per game (optional): how long the game was actually in front, so sleep and switching to other apps don't count. It needs Android's Usage access, which you allow in Settings → Library.
 
 **Covers**
@@ -46,6 +51,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Then, if you allow it: libretro box art, or SteamGridDB with a free API key. You can send the key from your phone by scanning a QR code.
 - A cover picker for anything you want to change: select the cover on a game's details page.
 - A details page for each game (Start → Details): genre, release date, developer, players and a description (from the libretro database for ROMs, the Steam store for Android and PC games, and Wikipedia for anything they miss), fetched when you ask or automatically, plus your play time and the emulator it opens in.
+- Rename a game, or write your own description for one no database knows, such as a ROM hack.
 
 **HOME and navigation**
 - HOME page rows: Favourites, Continue playing, Recently added, Streaming, On your PC, Platforms. Reorder or hide any of them.
@@ -53,7 +59,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - Quick settings behind one button in the top bar (brightness, volume, Wi-Fi, Bluetooth, mute, haptics, battery saver). A switches a tile and X opens the rest of its settings. With root, Wi-Fi, Bluetooth and battery saver switch silently. The Wi-Fi page also shows a wired (Ethernet) connection, and if **Tailscale** is installed it has a tile of its own, whose page can switch to an exit node you name in Settings → System.
 - With root, a missing RetroArch core can be downloaded and installed from the "Core not installed" pop-up (from libretro's build server, only when you press the button).
 - Can be your **default Home app**: Back never leaves Lighthouse, and the Home button always returns to HOME.
-- Themes: ten built in (one of them light), or [write your own](docs/THEMES.md) with a `theme.json` and background images. Text size is adjustable.
+- Themes: ten built in (one of them light), or [write your own](docs/THEMES.md) with a `theme.json` and background images. Text size is adjustable, and controls are labelled for TalkBack.
 
 **Backup and restore**
 - One file with your whole setup: settings, favourites, collections, hidden items, play time, emulator choices, covers and game info (Settings → System → Backup), saved in `Lighthouse/backups/`. Optionally once a week.
@@ -70,7 +76,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 | Y | Switch layout: List + Details, Carousel, Grid |
 | L1 / R1 | Previous / next tab |
 | Select | Settings |
-| Start (or long-press) | Game options: details, favourite, collections, emulator, hide |
+| Start (or long-press) | Game options: details, favourite, collections, rename, emulator, hide |
 | Home | Back to HOME |
 
 Settings → Controls has a Nintendo-style layout that swaps A and B everywhere.
