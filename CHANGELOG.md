@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (in testing)
+## 0.5.0 (2026-12-27)
 
 **New**
 - **One Quick Settings panel.** The network, Bluetooth, volume and battery icons in the top bar are now one button. It opens sliders for brightness and volume, a tile each to switch Wi-Fi, Bluetooth, mute, haptics, battery saver, adaptive brightness and Tailscale. X on a slider or tile opens the rest of its settings. The D-pad has one stop there instead of four.
