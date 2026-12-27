@@ -9,6 +9,7 @@
 - **Rename a game** from its options menu. The new name is shown and sorted by everywhere in Lighthouse; the file keeps its name, and "Use the original" undoes it.
 - **Write your own description** for games no database knows, such as ROM hacks: Details → Add description, then type or paste it. It shows on the details page and in List + Details, is kept when you delete downloaded game info, and is part of backups.
 - **Games on an SD card that's out stay where they are, greyed out**, on HOME, every layout and in Search, rather than leaving the shelves. Playing one says the card isn't in. If the same game is also on internal storage, that copy is shown. For a card that's gone for good, remove its folder in Settings → Library.
+- **PS3 games kept as a folder** (`PS3_GAME/USRDIR/EBOOT.BIN`) are listed, by the title inside them, and start in ARMSX3. Installed games' folders work too; updates and game data are left out. ARMSX3 needs access to the folder itself.
 - **Text size**, in Settings → Appearance: up to one and a half times, on top of Android's own font size. Menus, tiles and lists make room for it, on small screens too.
 - **Daylight**, a light theme. Your own themes can be light as well now: buttons, icons and highlights follow the theme's colours instead of always being white. Dimming a light theme's backgrounds makes them lighter.
 

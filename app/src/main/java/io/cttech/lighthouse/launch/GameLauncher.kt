@@ -141,7 +141,12 @@ class GameLauncher(
 
         val intent = Intent(profile.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (profile.activity != null) intent.component = ComponentName(pkg, profile.activity) else intent.setPackage(pkg)
-        when (profile.rom) {
+        val folder = File(path).isDirectory
+        if (folder) {
+            // A file link only opens that one file. The emulator reads a folder with its own storage access.
+            val extra = profile.folderExtra ?: return LaunchResult.Failed("${profile.displayName} can't open a game that's a folder")
+            intent.putExtra(extra, folderLink(path))
+        } else when (profile.rom) {
             RomDelivery.CONTENT -> {
                 val uri = romUri(File(path))
                 intent.setDataAndType(uri, profile.mime ?: "application/octet-stream")
@@ -163,13 +168,13 @@ class GameLauncher(
                 intent.putExtra("game_source", PlatformCatalog.pcGameSource(game.platformId, file.extension))
             }
         }
-        profile.extras.forEach { (k, v) ->
+        if (!folder) profile.extras.forEach { (k, v) ->
             when (v) {
                 is Boolean -> intent.putExtra(k, v)
                 else -> intent.putExtra(k, v.toString().expand(pkg, path).replace("{core}", core.orEmpty()))
             }
         }
-        if (profile.extras.values.any { it is String && "{uri}" in it }) grantWithCompanions(intent, File(path))
+        if (!folder && profile.extras.values.any { it is String && "{uri}" in it }) grantWithCompanions(intent, File(path))
         Log.i(TAG, "launch ${game.title} via ${profile.id} ($pkg): $intent extras=${intent.extras?.keySet()}")
         return start(intent)
     }
@@ -250,6 +255,16 @@ class GameLauncher(
 
     internal companion object {
         private const val TAG = "LighthouseLaunch"
+
+        /**
+         * The link Android's file picker gives for [path], which an emulator can match to a games folder picked there or
+         * turn back into the path. The bare path if it isn't on a storage volume.
+         */
+        fun folderLink(path: String): String {
+            val (volume, rest) = Regex("^/storage/(emulated/0|[^/]+)/(.+)$").find(path)?.destructured ?: return path
+            val id = (if (volume == "emulated/0") "primary" else volume) + ":" + rest
+            return "content://com.android.externalstorage.documents/document/" + java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")
+        }
 
         /**
          * Shell test for a core file in another app's private data. su inherits Lighthouse's mount namespace, where

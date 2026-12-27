@@ -761,7 +761,8 @@ internal fun GameEntity.toUi(overrides: Map<String, Boolean> = emptyMap(), sourc
         key = key,
         platformId = platformId,
         title = title,
-        subtitle = "${File(locator).extension.uppercase(Locale.ROOT)} · ${formatSize(sizeBytes)}",
+        subtitle = File(locator).extension.takeIf { it.lowercase() in PlatformCatalog.byId(platformId)?.extensions.orEmpty() }
+            ?.let { "${it.uppercase(Locale.ROOT)} · ${formatSize(sizeBytes)}" } ?: "Folder",
         path = locator,
     )
     GameKind.STREAM -> Game(

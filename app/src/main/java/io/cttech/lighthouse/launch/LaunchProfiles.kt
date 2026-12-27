@@ -32,6 +32,11 @@ data class LaunchProfile(
      * platform's other files.
      */
     val extensions: Set<String> = emptySet(),
+    /**
+     * The extra that takes a game that's a folder (see [io.cttech.lighthouse.library.Ps3Folder]), as the link Android's
+     * own file picker would give for it. Null: this profile has no way to be given one.
+     */
+    val folderExtra: String? = null,
 ) {
     /** For people: "RetroArch · mGBA" reads like two apps, so it's "RetroArch (mGBA core)". */
     val displayName: String get() = label.split(" · ").let { if (it.size == 2) "${it[0]} (${it[1]} core)" else label }
@@ -82,6 +87,7 @@ object LaunchProfiles {
                 extras = extras?.keys()?.asSequence()?.associateWith { k -> extras.get(k).let { v -> v as? Boolean ?: v.toString() } } ?: emptyMap(),
                 website = o.optString("website").ifEmpty { null },
                 extensions = o.optJSONArray("extensions")?.let { a -> List(a.length()) { a.getString(it).lowercase() }.toSet() } ?: emptySet(),
+                folderExtra = o.optString("folderExtra").ifEmpty { null },
             )
         }
     }

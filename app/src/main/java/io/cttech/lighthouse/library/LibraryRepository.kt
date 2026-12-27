@@ -486,7 +486,7 @@ class LibraryRepository(
         Log.i(TAG, "moved the data of ${moves.size} games to their new files")
     }
 
-    private fun GameEntity.isIn(folders: List<String>) = kind == GameKind.ROM && folders.any { locator.startsWith("$it/") }
+    private fun GameEntity.isIn(folders: List<String>) = kind == GameKind.ROM && folders.any { locator == it || locator.startsWith("$it/") }
 
     private fun offlineNow(path: String): Boolean = isOffline?.invoke(path) ?: folderOffline(path)
 
