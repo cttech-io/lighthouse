@@ -1,6 +1,7 @@
 package io.cttech.lighthouse.ui.home
 
 import androidx.compose.foundation.layout.heightIn
+import io.cttech.lighthouse.ui.components.keepSideways
 import io.cttech.lighthouse.ui.components.textScale
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -103,7 +104,7 @@ internal fun ListDetailsShelf(
     Row(Modifier.fillMaxSize().padding(top = 4.dp)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxHeight().fillMaxWidth(if (compact) 0.5f else 0.4f).fadingEdges(listState, 32.dp, vertical = true),
+            modifier = Modifier.keepSideways().fillMaxHeight().fillMaxWidth(if (compact) 0.5f else 0.4f).fadingEdges(listState, 32.dp, vertical = true),
             contentPadding = PaddingValues(start = if (compact) 12.dp else 24.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

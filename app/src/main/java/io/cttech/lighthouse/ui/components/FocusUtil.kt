@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -53,6 +54,19 @@ fun FocusOnAppear(requester: FocusRequester, vararg keys: Any?) {
 fun androidx.compose.ui.Modifier.trapFocus(): androidx.compose.ui.Modifier =
     this
         .then(androidx.compose.ui.Modifier.focusProperties { onExit = { cancelFocusChange() } })
+        .then(androidx.compose.ui.Modifier.focusGroup())
+
+/**
+ * Keeps ◀ ▶ inside a shelf: at its end they do nothing. Without this, right on the last game searched the whole screen and
+ * landed on the search or status icons. Up and down still leave it.
+ */
+fun androidx.compose.ui.Modifier.keepSideways(): androidx.compose.ui.Modifier =
+    this
+        .then(
+            androidx.compose.ui.Modifier.focusProperties {
+                onExit = { if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
+            },
+        )
         .then(androidx.compose.ui.Modifier.focusGroup())
 
 /**
