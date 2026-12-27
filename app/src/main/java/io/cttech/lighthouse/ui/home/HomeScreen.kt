@@ -1,5 +1,6 @@
 package io.cttech.lighthouse.ui.home
 
+import io.cttech.lighthouse.ui.components.keepSideways
 import io.cttech.lighthouse.ui.components.textScale
 import androidx.compose.ui.graphics.lerp
 import io.cttech.lighthouse.theme.scrimColor
@@ -580,7 +581,7 @@ internal class CardActions(
 )
 
 @Composable
-private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean) {
+internal fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFocus)
     val scope = rememberCoroutineScope()
     val requester = remember { FocusRequester() }
@@ -599,7 +600,7 @@ private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAct
             contentPadding = PaddingValues(start = 40.dp, end = 600.dp, top = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().height(m.carouselRowHeight),
+            modifier = Modifier.keepSideways().fillMaxWidth().height(m.carouselRowHeight),
         ) {
             itemsIndexed(games, key = { _, g -> g.key }) { i, game ->
                 // Growth is drawn, not laid out: the focused card scales from its top-left corner and the
@@ -638,7 +639,7 @@ private fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAct
 }
 
 @Composable
-private fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean) {
+internal fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean) {
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialFocus)
     val requester = remember { FocusRequester() }
     var focused by remember { mutableIntStateOf(initialFocus) }
@@ -661,7 +662,7 @@ private fun GridShelf(games: List<Game>, initialFocus: Int, actions: CardActions
         LazyVerticalGrid(
             columns = GridCells.Adaptive(LocalCardMetrics.current.gridMin),
             state = gridState,
-            modifier = Modifier.fadingEdges(gridState, 40.dp, vertical = true),
+            modifier = Modifier.keepSideways().fadingEdges(gridState, 40.dp, vertical = true),
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),

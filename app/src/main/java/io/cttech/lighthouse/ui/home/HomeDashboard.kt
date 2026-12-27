@@ -3,6 +3,7 @@ package io.cttech.lighthouse.ui.home
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
+import io.cttech.lighthouse.ui.components.keepSideways
 import io.cttech.lighthouse.ui.components.rememberTicks
 import io.cttech.lighthouse.theme.Lh
 import io.cttech.lighthouse.system.ButtonGlyphs
@@ -146,6 +147,7 @@ internal fun HomeDashboard(
                 }
                 LazyRow(
                     state = rowState,
+                    modifier = Modifier.keepSideways(),
                     contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {

@@ -162,7 +162,60 @@ object LibretroThumbnails {
     fun urlForRom(platformId: String, romPath: String): String? = find(platformId, romPath)?.first
 
     private fun find(platformId: String, romPath: String): Pair<String, ByteArray>? =
-        candidateUrls(platformId, romPath).firstNotNullOfOrNull { url -> fetchImage(url) }
+        candidateUrls(platformId, romPath).firstNotNullOfOrNull { url -> fetchImage(url) } ?: listed(platformId, romPath)
+
+    /**
+     * No box art under the file's exact name: libretro renames its images now and then ("(USA)" became "(USA, Canada)"),
+     * so look for the same title in the list of what there is.
+     */
+    private fun listed(platformId: String, romPath: String): Pair<String, ByteArray>? {
+        val base = File(romPath).romName
+        return systems[platformId].orEmpty().firstNotNullOfOrNull { system ->
+            bestMatch(base, names(system)[titleKey(base)].orEmpty())?.let { fetchImage(gitHubUrl(system, it)) }
+        }
+    }
+
+    /** Title -> image names, per system. A list is a few hundred KB to download, so once per run; memory can take it back. */
+    private val listings = HashMap<String, java.lang.ref.SoftReference<Map<String, List<String>>>>()
+
+    /** Empty (and asked again next time) when the list can't be fetched. */
+    private fun names(system: String): Map<String, List<String>> = synchronized(listings) {
+        listings[system]?.get()?.let { return it }
+        val json = httpGet("https://api.github.com/repos/libretro-thumbnails/${system.replace(' ', '_')}/git/trees/master:Named_Boxarts") ?: return emptyMap()
+        val byTitle = imageNames(json.decodeToString()).groupBy(::titleKey)
+        listings[system] = java.lang.ref.SoftReference(byTitle)
+        byTitle
+    }
+
+    private val listedImage = Regex("\"path\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\\.png\"")
+    private val unicodeEscape = Regex("\\\\u([0-9a-fA-F]{4})")
+
+    /** The image names in GitHub's list of a folder, without ".png". Not parsed whole: it's megabytes, for this one field. */
+    internal fun imageNames(json: String): List<String> = listedImage.findAll(json)
+        .map { m -> m.groupValues[1].replace(unicodeEscape) { it.groupValues[1].toInt(16).toChar().toString() } }.toList()
+
+    internal fun titleKey(name: String): String = TitleCleaner.sortKey(TitleCleaner.clean("$name.png"))
+
+    private val tagGroup = Regex("\\(([^)]*)\\)")
+    private val notTheGame = Regex("\\b(demo|beta|proto|sample|kiosk|taikenban|trial|virtual console|pirate|unl|aftermarket)\\b", RegexOption.IGNORE_CASE)
+    /** Which region's box to show when the file's own has none. */
+    private val regions = listOf("World", "USA", "Europe", "Australia", "UK", "Canada", "Japan")
+
+    /** Of [names], all of the same game, the one closest to [base]: its region and other tags, a finished game rather than a demo. */
+    internal fun bestMatch(base: String, names: List<String>): String? {
+        fun tags(name: String) = tagGroup.findAll(name).flatMap { it.groupValues[1].split(',') }.map { it.trim() }.toSet()
+        val wanted = tags(base)
+        val wantedRegions = wanted.filter { it in regions }
+        return names.minWithOrNull(
+            compareBy<String>(
+                { if (notTheGame.containsMatchIn(it) && !notTheGame.containsMatchIn(base)) 1 else 0 },
+                { n -> if (wantedRegions.isEmpty() || tags(n).any { it in wantedRegions }) 0 else 1 },
+                { n -> tags(n).minOfOrNull { t -> regions.indexOf(t).takeIf { it >= 0 } ?: regions.size } ?: regions.size },
+                { n -> -tags(n).count { it in wanted } },
+                { it.length },
+            ),
+        )
+    }
 
     /** The image at [url], following the GitHub copies' links (a duplicate is a tiny file naming another image). */
     private fun fetchImage(url: String, hops: Int = 2): Pair<String, ByteArray>? {
@@ -206,8 +259,13 @@ object LibretroThumbnails {
         // libretro's own server first; then the same images in libretro's GitHub repositories, which kept working when
         // thumbnails.libretro.com was emptied (December 2026: every path 404) and so covers found nothing at all.
         return names.flatMap { system -> files.map { "https://thumbnails.libretro.com/${pathEnc(system)}/Named_Boxarts/$it.png" } } +
-            names.flatMap { system -> files.map { "https://raw.githubusercontent.com/libretro-thumbnails/${system.replace(' ', '_')}/master/Named_Boxarts/$it.png" } }
+            names.flatMap { system -> files.map { rawUrl(system, it) } }
     }
+
+    private fun rawUrl(system: String, encodedName: String) =
+        "https://raw.githubusercontent.com/libretro-thumbnails/${system.replace(' ', '_')}/master/Named_Boxarts/$encodedName.png"
+
+    private fun gitHubUrl(system: String, name: String) = rawUrl(system, pathEnc(name))
 
     private fun pathEnc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 }

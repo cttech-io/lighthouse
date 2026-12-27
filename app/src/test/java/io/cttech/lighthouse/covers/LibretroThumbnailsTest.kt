@@ -55,3 +55,38 @@ class LibretroLinkTest {
         assertEquals(null, LibretroThumbnails.linkTarget("$dir/x.png", "404: Not Found".toByteArray()))
     }
 }
+
+class LibretroListingTest {
+    private fun best(rom: String, vararg names: String) =
+        LibretroThumbnails.bestMatch(rom, names.filter { LibretroThumbnails.titleKey(it) == LibretroThumbnails.titleKey(rom) })
+
+    @Test fun namesAreReadFromGitHubsList() {
+        val json = """{"sha":"x","tree":[{"path":"Okami (USA).png","mode":"100644"}, {"path": "Pok\u00e9mon (Japan).png"},{"path":"notes.txt"}],"truncated":false}"""
+        assertEquals(listOf("Okami (USA)", "Pok\u00e9mon (Japan)"), LibretroThumbnails.imageNames(json))
+    }
+
+    @Test fun theSameTitleUnderNewTagsIsFound() {
+        assertEquals(
+            "Final Fantasy X (USA, Canada)",
+            best("Final Fantasy X (USA)", "Final Fantasy X (Japan)", "Final Fantasy X (Europe, Australia)", "Final Fantasy X (USA, Canada)", "Final Fantasy X International (Asia)"),
+        )
+        assertEquals("Ratchet _ Clank (USA) (En,Fr,De,Es,It)", best("Ratchet & Clank (USA)", "Ratchet _ Clank (Japan)", "Ratchet _ Clank (USA) (En,Fr,De,Es,It)"))
+    }
+
+    @Test fun theFilesOwnRegionAndVersionWin() {
+        val gta = arrayOf("GTA (Europe, Australia) (v1.03)", "GTA (USA) (v1.03)", "GTA (USA, Canada) (v3.00)", "GTA (Japan)")
+        assertEquals("GTA (USA, Canada) (v3.00)", best("GTA (USA) (v3.00)", *gta))
+        assertEquals("GTA (Japan)", best("GTA (Japan) (v2.00)", *gta))
+        assertEquals("GTA (Europe, Australia) (v1.03)", best("GTA (Europe)", *gta))
+    }
+
+    @Test fun demosComeLast() {
+        assertEquals("Jak (Europe)", best("Jak (USA)", "Jak (USA) (Cingular Wireless Demo)", "Jak (Europe)"))
+        assertEquals("Metroid (USA, Australia)", best("Metroid (USA)", "Metroid (USA) (Virtual Console)", "Metroid (USA, Australia)"))
+    }
+
+    @Test fun aNameWithoutTagsGetsAnEnglishBox() {
+        assertEquals("Okami (USA)", best("Okami", "Okami (Japan)", "Okami (Europe)", "Okami (USA)"))
+        assertEquals(null, best("Okami", "Ico (USA)"))
+    }
+}

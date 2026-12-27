@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 (in testing)
+
+**Fixed**
+- **Right on the last game stays there.** It could jump to the search or status icons at the top, in every layout and on HOME.
+- **More libretro covers are found.** Box art that libretro has under a slightly different name, such as "(USA, Canada)" for a "(USA)" game, wasn't. For games you already have, press Settings → Covers → Find missing covers.
+
 ## 0.5.0 (2026-12-27)
 
 **New**
