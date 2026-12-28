@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.1 (in testing)
+## 0.5.1 (2026-12-28)
 
 **Fixed**
 - **Right on the last game stays there.** It could jump to the search or status icons at the top, in every layout and on HOME.
