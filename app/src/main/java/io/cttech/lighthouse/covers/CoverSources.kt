@@ -99,21 +99,38 @@ class SteamGridDb(
         get("$base/search/autocomplete/zelda", auth)?.let { runCatching { JSONObject(String(it)).optBoolean("success") }.getOrNull() } == true
 
     /** Title search; only accepts a result whose name actually matches, to avoid wrong art (e.g. ROM hacks). */
-    fun forTitle(title: String): ByteArray? {
+    fun forTitle(title: String): ByteArray? = gameIdFor(title)?.let { firstGrid("$base/grids/game/$it") }
+
+    /** SteamGridDB's id for the game with this name; see [forTitle]. */
+    fun gameIdFor(title: String): Int? {
         val want = TitleCleaner.sortKey(title)
         for (r in objects(data("$base/search/autocomplete/${enc(title)}")).take(5)) {
             val id = r.optInt("id", -1).takeIf { it > 0 } ?: continue
             val name = TitleCleaner.sortKey(r.optString("name").replace(Regex("""\s*\((Program|Emulator)\)"""), ""))
             if (name.isEmpty()) continue
             if (name == want || name.startsWith(want) || want.startsWith(name) && name.length >= want.length * 0.7) {
-                return firstGrid("$base/grids/game/$id")
+                return id
             }
         }
         return null
     }
 
-    private fun firstGrid(endpoint: String): ByteArray? =
-        objects(data("$endpoint$GRID_QUERY")).firstNotNullOfOrNull { o -> o.optString("url").takeIf { it.isNotBlank() } }
+    /** Wide art to go behind things, best-scored first. */
+    fun hero(gameId: Int? = null, steamAppId: Int? = null): ByteArray? = firstOf("heroes", gameId, steamAppId)
+
+    /** The game's title as a transparent picture. */
+    fun logo(gameId: Int? = null, steamAppId: Int? = null): ByteArray? = firstOf("logos", gameId, steamAppId)
+
+    private fun firstOf(kind: String, gameId: Int?, steamAppId: Int?): ByteArray? = when {
+        steamAppId != null -> first("$base/$kind/steam/$steamAppId$ART_QUERY")
+        gameId != null -> first("$base/$kind/game/$gameId$ART_QUERY")
+        else -> null
+    }
+
+    private fun firstGrid(endpoint: String): ByteArray? = first("$endpoint$GRID_QUERY")
+
+    private fun first(url: String): ByteArray? =
+        objects(data(url)).firstNotNullOfOrNull { o -> o.optString("url").takeIf { it.isNotBlank() } }
             ?.let { get(it, emptyMap()) }
 
     /** The response's "data" array; null when the request failed or the body isn't the expected JSON. */
@@ -127,6 +144,7 @@ class SteamGridDb(
 
     private companion object {
         const val GRID_QUERY = "?dimensions=600x900&types=static&nsfw=false&humor=false"
+        const val ART_QUERY = "?types=static&nsfw=false&humor=false"
     }
 }
 
@@ -156,6 +174,27 @@ object LibretroThumbnails {
     )
     private val unsafe = Regex("""[&*/:`<>?\\|"]""")
 
+    /** Folders of a system's images: box art (the covers), the title as a picture, the game running, its title screen. */
+    private const val BOXARTS = "Named_Boxarts"
+    const val LOGOS = "Named_Logos"
+    const val SNAPS = "Named_Snaps"
+    const val TITLES = "Named_Titles"
+
+    fun supports(platformId: String) = platformId in systems
+
+    /**
+     * An image from another [folder] than box art, for this ROM. Looked up in the folder's list, so a game without one
+     * costs nothing; without the list (GitHub allows 60 an hour) under the file's own name. [get] throws when there's no answer.
+     */
+    fun image(platformId: String, romPath: String, folder: String, get: (String) -> ByteArray?): ByteArray? {
+        val base = File(romPath).romName
+        return systems[platformId].orEmpty().firstNotNullOfOrNull { system ->
+            val names = names(system, folder)
+            if (names.isNotEmpty()) names[titleKey(base)]?.let { bestMatch(base, it) }?.let { fetchImage(rawUrl(system, pathEnc(it), folder), get = get)?.second }
+            else fileNames(base).firstNotNullOfOrNull { fetchImage(rawUrl(system, it, folder), get = get)?.second }
+        }
+    }
+
     fun forRom(platformId: String, romPath: String): ByteArray? = find(platformId, romPath)?.second
 
     /** The URL of the box art that exists for this ROM (shown in the cover picker), or null. */
@@ -179,20 +218,37 @@ object LibretroThumbnails {
     private val listings = HashMap<String, java.lang.ref.SoftReference<Map<String, List<String>>>>()
 
     /** Empty (and asked again next time) when the list can't be fetched. */
-    private fun names(system: String): Map<String, List<String>> = synchronized(listings) {
-        listings[system]?.get()?.let { return it }
-        val json = httpGet("https://api.github.com/repos/libretro-thumbnails/${system.replace(' ', '_')}/git/trees/master:Named_Boxarts") ?: return emptyMap()
+    private fun names(system: String, folder: String = BOXARTS): Map<String, List<String>> = synchronized(listings) {
+        val list = "$system/$folder"
+        listings[list]?.get()?.let { return it }
+        val json = httpGet("https://api.github.com/repos/libretro-thumbnails/${system.replace(' ', '_')}/git/trees/master:$folder") ?: return emptyMap()
         val byTitle = imageNames(json.decodeToString()).groupBy(::titleKey)
-        listings[system] = java.lang.ref.SoftReference(byTitle)
+        listings[list] = java.lang.ref.SoftReference(byTitle)
         byTitle
     }
 
-    private val listedImage = Regex("\"path\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\\.png\"")
     private val unicodeEscape = Regex("\\\\u([0-9a-fA-F]{4})")
 
-    /** The image names in GitHub's list of a folder, without ".png". Not parsed whole: it's megabytes, for this one field. */
-    internal fun imageNames(json: String): List<String> = listedImage.findAll(json)
-        .map { m -> m.groupValues[1].replace(unicodeEscape) { it.groupValues[1].toInt(16).toChar().toString() } }.toList()
+    /**
+     * The image names in GitHub's list of a folder, without ".png". Not parsed whole (it's megabytes, for this one field),
+     * and without a regular expression, which took Android most of a minute on a list this long.
+     */
+    internal fun imageNames(json: String): List<String> = buildList {
+        val field = "\"path\""
+        var at = json.indexOf(field)
+        while (at >= 0) {
+            val start = json.indexOf('"', at + field.length) + 1
+            var end = start
+            while (end < json.length && json[end] != '"') end += if (json[end] == '\\') 2 else 1
+            if (start == 0 || end >= json.length) break
+            val name = json.substring(start, end)
+            if (name.endsWith(".png")) {
+                val bare = name.removeSuffix(".png")
+                add(if ('\\' in bare) bare.replace(unicodeEscape) { it.groupValues[1].toInt(16).toChar().toString() } else bare)
+            }
+            at = json.indexOf(field, end)
+        }
+    }
 
     internal fun titleKey(name: String): String = TitleCleaner.sortKey(TitleCleaner.clean("$name.png"))
 
@@ -218,11 +274,11 @@ object LibretroThumbnails {
     }
 
     /** The image at [url], following the GitHub copies' links (a duplicate is a tiny file naming another image). */
-    private fun fetchImage(url: String, hops: Int = 2): Pair<String, ByteArray>? {
-        val bytes = httpGet(url) ?: return null
+    private fun fetchImage(url: String, hops: Int = 2, get: (String) -> ByteArray? = { httpGet(it) }): Pair<String, ByteArray>? {
+        val bytes = get(url) ?: return null
         if (isImage(bytes)) return url to bytes
         if (hops == 0) return null
-        return linkTarget(url, bytes)?.let { fetchImage(it, hops - 1) }
+        return linkTarget(url, bytes)?.let { fetchImage(it, hops - 1, get) }
     }
 
     internal fun isImage(b: ByteArray): Boolean = b.size > 8 && (
@@ -248,22 +304,26 @@ object LibretroThumbnails {
     /** Where the box art could be, best guess first. */
     internal fun candidateUrls(platformId: String, romPath: String): List<String> {
         val names = systems[platformId] ?: return emptyList()
-        val base = File(romPath).romName
+        val files = fileNames(File(romPath).romName)
+        // libretro's own server first; then the same images in libretro's GitHub repositories, which kept working when
+        // thumbnails.libretro.com was emptied (December 2026: every path 404) and so covers found nothing at all.
+        return names.flatMap { system -> files.map { "https://thumbnails.libretro.com/${pathEnc(system)}/$BOXARTS/$it.png" } } +
+            names.flatMap { system -> files.map { rawUrl(system, it) } }
+    }
+
+    /** What libretro may call the image of a ROM named [base], best guess first, ready for a URL. */
+    private fun fileNames(base: String): List<String> {
         // Exact name first, then without version/revision tags, then with only the first tag group.
         val candidates = linkedSetOf(
             base,
             base.replace(Regex("""\s*\((v|Rev )[^)]*\)"""), ""),
             Regex("""^([^(\[]+\([^)]*\))""").find(base)?.value ?: base,
         )
-        val files = candidates.map { pathEnc(it.replace(unsafe, "_")) }
-        // libretro's own server first; then the same images in libretro's GitHub repositories, which kept working when
-        // thumbnails.libretro.com was emptied (December 2026: every path 404) and so covers found nothing at all.
-        return names.flatMap { system -> files.map { "https://thumbnails.libretro.com/${pathEnc(system)}/Named_Boxarts/$it.png" } } +
-            names.flatMap { system -> files.map { rawUrl(system, it) } }
+        return candidates.map { pathEnc(it.replace(unsafe, "_")) }
     }
 
-    private fun rawUrl(system: String, encodedName: String) =
-        "https://raw.githubusercontent.com/libretro-thumbnails/${system.replace(' ', '_')}/master/Named_Boxarts/$encodedName.png"
+    private fun rawUrl(system: String, encodedName: String, folder: String = BOXARTS) =
+        "https://raw.githubusercontent.com/libretro-thumbnails/${system.replace(' ', '_')}/master/$folder/$encodedName.png"
 
     private fun gitHubUrl(system: String, name: String) = rawUrl(system, pathEnc(name))
 

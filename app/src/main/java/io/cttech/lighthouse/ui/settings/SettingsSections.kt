@@ -462,8 +462,31 @@ internal fun CoversSection(vm: HomeViewModel, first: Modifier = Modifier, full: 
         SectionTitle("Fetch")
         SettingRow("Find missing covers", null, note = "Searches online for every game that has no cover yet.") { vm.covers.findMissing() }
         SettingRow("Re-download all covers", null, note = "Replaces downloaded covers. Your own images and covers you picked stay.") { vm.covers.redownloadAll() }
+        GameArtRows(vm)
         GameInfoRows(vm)
     }
+}
+
+/** Backgrounds, logos and screenshots: whether they're downloaded, look again, and what they take up. */
+@Composable
+private fun GameArtRows(vm: HomeViewModel) {
+    val settings = LocalAppSettings.current
+    val scope = rememberCoroutineScope()
+    val art by vm.gameArt.collectAsState()
+    var bytes by remember { mutableStateOf(0L) }
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(art.size) { bytes = vm.artSize() }
+    SectionTitle("Game art")
+    ToggleRow(
+        "Download game art", settings.artMode == io.cttech.lighthouse.system.ArtMode.Always,
+        note = "Backgrounds, logos and screenshots, for Showcase. From Steam, libretro and, with a key, SteamGridDB.",
+    ) { vm.setArtMode(if (it) io.cttech.lighthouse.system.ArtMode.Always else io.cttech.lighthouse.system.ArtMode.Never) }
+    SettingRow("Find missing game art", null, note = "Looks again for games that have no background or no logo.") { vm.findMissingArt() }
+    if (art.isNotEmpty()) SettingRow(
+        if (armed) "Press again to delete it" else "Delete downloaded game art",
+        "${art.size} ${if (art.size == 1) "game" else "games"} · ${(bytes / 1_000_000).coerceAtLeast(1)} MB",
+        note = "It's part of backups too, so it also makes those bigger.",
+    ) { if (armed) { armed = false; scope.launch { vm.deleteArt() } } else armed = true }
 }
 
 /** Game info downloaded from a details page (libretro database, one file per platform): what's there, and Delete. */
@@ -659,7 +682,7 @@ internal fun ShelfSection() {
         options = HomeLayout.entries,
         selected = settings.layout,
         display = { if (it == HomeLayout.ListDetails) "List + Details" else it.label },
-        note = "How platform tabs show their games. List + Details: names down the left, the game's cover and info on the right. Y on a shelf switches too.",
+        note = "How platform tabs show their games. List + Details: names down the left, the game's cover and info on the right. Showcase: the game's art, logo and info on top, covers below. Y on a shelf switches too.",
     ) { settings.updateLayout(it) }
     ChoiceRow(
         label = "Card size",
@@ -675,11 +698,19 @@ internal fun ShelfSection() {
 internal fun HomeSectionsSection(collections: List<io.cttech.lighthouse.model.GameCollection>, first: Modifier = Modifier) {
     val settings = LocalAppSettings.current
     val overlay = LocalOverlayHost.current
+    ChoiceRow(
+        label = "Home layout",
+        options = io.cttech.lighthouse.model.HomePageLayout.entries,
+        selected = settings.homeLayout,
+        display = { it.label },
+        modifier = first,
+        note = "Rows: as many sections as fit. Showcase: the highlighted game's art, logo and info on top, and one section at a time below.",
+    ) { settings.updateHomeLayout(it) }
     SectionTitle("Home sections")
     Note("The first section shown gets the large covers. Empty sections are skipped.")
     ToggleRow(
-        "Library stats", settings.showHomeStats, first,
-        note = "A line at the top of HOME: games, apps, free space and when the library was last scanned.",
+        "Library stats", settings.showHomeStats,
+        note = "A line at the top of HOME: games, apps, free space and when the library was last scanned. Not in Showcase.",
     ) { settings.updateShowHomeStats(it) }
     val order = io.cttech.lighthouse.system.withCollections(settings.homeSectionOrder, collections.map { it.sectionId })
     val names = collections.associate { it.sectionId to it.name }

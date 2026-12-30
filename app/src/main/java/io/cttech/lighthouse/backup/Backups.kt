@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Environment
 import android.util.Log
 import io.cttech.lighthouse.BuildConfig
+import io.cttech.lighthouse.art.ArtStore
 import io.cttech.lighthouse.data.db.CollectionEntity
 import io.cttech.lighthouse.data.db.CollectionItemEntity
 import io.cttech.lighthouse.data.db.CoverEntity
@@ -44,6 +45,7 @@ class Backups(
     private val gameInfo: GameInfoStore,
     private val storageRoots: () -> List<File>,
     private val hasStorageAccess: () -> Boolean,
+    private val art: ArtStore = ArtStore(context),
 ) {
     private val coversDir = File(context.filesDir, "covers")
     private val wallpapers = Wallpapers(context)
@@ -112,7 +114,7 @@ class Backups(
         // Left by a backup that was cut off (Lighthouse killed halfway).
         dir.listFiles { f -> f.name.startsWith(PREFIX) && f.name.endsWith(".zip.part") }?.forEach { it.delete() }
         try {
-            writeZip(partial, data, covers)
+            writeZip(partial, data, covers, art.backupFiles())
             // Written in full before it gets its real name, so a backup that's listed is never half written.
             if (!partial.renameTo(out)) error("Couldn't save $out")
         } finally {
@@ -123,7 +125,7 @@ class Backups(
         return out
     }
 
-    private fun writeZip(to: File, data: BackupData, covers: List<CoverEntity>) {
+    private fun writeZip(to: File, data: BackupData, covers: List<CoverEntity>, artFiles: Map<String, File>) {
         ZipOutputStream(to.outputStream().buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST)); zip.write(data.toJson().toString(1).toByteArray()); zip.closeEntry()
             for (c in covers) {
@@ -132,6 +134,10 @@ class Backups(
             }
             for (f in gameInfo.backupFiles()) {
                 zip.putNextEntry(ZipEntry("gameinfo/${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+            }
+            for ((path, f) in artFiles) {
+                if (!f.isFile) continue // replaced meanwhile by a newer look
+                zip.putNextEntry(ZipEntry("$ART$path")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
             }
             wallpapers.file(settings.wallpaperFile)?.let { f ->
                 zip.putNextEntry(ZipEntry("$WALLPAPER${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
@@ -241,6 +247,14 @@ class Backups(
                     gameInfo.restore(data.typedNames, files, data.descriptions, key)
                 }
             }
+            part("game art") {
+                ZipFile(file).use { zip ->
+                    val files = zip.entries().asSequence().filter { it.name.startsWith(ART) && !it.isDirectory }
+                        .associate { e -> e.name.removePrefix(ART) to { zip.getInputStream(e) } }
+                    // None in it (from before 0.6.0): what this device has already found stays.
+                    if (files.isNotEmpty()) art.restore(files, key)
+                }
+            }
             part("wallpaper") { restoreWallpaper(file) }
             part("settings") { settings.importFromBackup(data.settings, key) }
 
@@ -277,6 +291,7 @@ class Backups(
         private const val TAG = "LighthouseBackup"
         private const val MANIFEST = "backup.json"
         private const val WALLPAPER = "wallpaper/"
+        private const val ART = "art/"
         private const val PREFIX = "Lighthouse-backup-"
         const val AUTO = "auto"
         const val BEFORE_RESTORE = "before-restore"

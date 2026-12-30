@@ -29,6 +29,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +85,9 @@ internal fun HomeDashboard(
     movingFavourite: String? = null,
     onMoveFavourite: (delta: Int) -> Unit = {},
     onDoneMoving: () -> Unit = {},
+    /** Showcase: drawn above the rows, which then go by one at a time with this size of card. Null: all rows, as many as fit. */
+    showcase: (@Composable () -> Unit)? = null,
+    onFocusedItem: (HomeItem) -> Unit = {},
 ) {
     val requester = remember { FocusRequester() }
     val ticks = rememberTicks()
@@ -106,9 +112,15 @@ internal fun HomeDashboard(
         if (targetRow >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == targetRow }) listState.scrollToItem(targetRow)
     }
 
+    val cardSize = io.cttech.lighthouse.system.LocalAppSettings.current.cardSize
+    val textScale = io.cttech.lighthouse.ui.components.textScale()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val sizes = remember(cardSize, maxWidth, maxHeight, textScale) { ShowcaseSizes.of(cardSize, maxWidth, maxHeight, textScale, rows = true) }
+    val rowsHeight = maxHeight - sizes.hero
     Column(Modifier.fillMaxSize()) {
     // Fixed above the rows rather than the first item of the list, so scrolling never leaves it cut in half.
-    if (showStats) Text(
+    if (showcase != null) Box(Modifier.fillMaxWidth().height(sizes.hero)) { showcase() }
+    else if (showStats) Text(
         statusLine,
         color = Lh.colors.textMuted.copy(alpha = 0.85f),
         fontSize = 13.sp,
@@ -119,10 +131,11 @@ internal fun HomeDashboard(
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
         state = listState,
-        contentPadding = PaddingValues(bottom = 16.dp),
+        // Showcase: room for the last row to come to the top too.
+        contentPadding = PaddingValues(bottom = if (showcase != null) rowsHeight else 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(rows, key = { it.id }) { row ->
+        itemsIndexed(rows, key = { _, r -> r.id }) { rowIndex, row ->
             // Focus only scrolls the card's own (unscaled) bounds into view, so a focused card at the edge drew its
             // enlarged ring past the list and lost it. Show the whole row instead: title, cards and the padding
             // that leaves room for the scale and ring.
@@ -131,7 +144,12 @@ internal fun HomeDashboard(
             Column(
                 Modifier
                     .bringIntoViewRequester(rowInView)
-                    .onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; rowInView.bringIntoView() } },
+                    .onFocusChanged { 
+                        if (it.hasFocus) scope.launch {
+                            withFrameNanos { }
+                            if (showcase != null) listState.animateScrollToItem(rowIndex) else rowInView.bringIntoView()
+                        }
+                    },
             ) {
                 Text(
                     row.title,
@@ -172,19 +190,20 @@ internal fun HomeDashboard(
                                     )
                                     // The others slide aside as a moved favourite passes them.
                                     .then(if (row.id == FAVOURITES_ROW) Modifier.animateItem() else Modifier)
-                                    .width(if (row.hero) LocalCardMetrics.current.heroWidth else LocalCardMetrics.current.rowWidth),
+                                    .width(if (showcase != null) sizes.card else if (row.hero) LocalCardMetrics.current.heroWidth else LocalCardMetrics.current.rowWidth),
                                 focusedScale = if (lifted) 1.14f else 1.07f,
-                                onFocused = { onFocusedKey(position) },
+                                onFocused = { onFocusedKey(position); onFocusedItem(item) },
                                 onLaunch = { actions.onLaunch(item.game) },
                                 onToggleFavourite = { actions.onToggleFavourite(item.game) },
                                 onOptions = { actions.onOptions(item.game) },
                             )
-                            is HomeItem.PlatformItem -> PlatformTile(item, focusMod, { onFocusedKey(position) }) { onOpenPlatform(item.tabIndex) }
+                            is HomeItem.PlatformItem -> PlatformTile(item, focusMod, { onFocusedKey(position); onFocusedItem(item) }) { onOpenPlatform(item.tabIndex) }
                         }
                     }
                 }
             }
         }
+    }
     }
     }
     RestoreFocus(requester, refocus)
