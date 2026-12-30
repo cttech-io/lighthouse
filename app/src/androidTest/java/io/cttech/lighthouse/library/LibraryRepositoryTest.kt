@@ -14,6 +14,7 @@ import io.cttech.lighthouse.storage.StorageAccess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -57,8 +58,8 @@ class LibraryRepositoryTest {
 
     private var mounted = emptyList<File>()
 
-    private fun repo(online: suspend () -> Unit = {}, onError: (Throwable) -> Unit = {}) =
-        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out }, roots = { mounted })
+    private fun repo(online: suspend () -> Unit = {}, onError: (Throwable) -> Unit = {}, justBooted: Boolean = false, startUpMs: Long = 60_000) =
+        LibraryRepository(app, dao, access, afterScanOnline = online, onError = onError, isOffline = { it in out }, roots = { mounted }, justBooted = justBooted, startUpMs = startUpMs)
 
     private suspend fun roms() = dao.allGames().filter { it.kind == GameKind.ROM }
     private suspend fun LibraryRepository.shelves() = games.first().filter { it.kind == GameKind.ROM }.map { File(it.locator).name }
@@ -124,6 +125,36 @@ class LibraryRepositoryTest {
         out += card.path
         val restarted = repo() // no scan yet
         until { restarted.library.first().offline == roms().map { it.key }.toSet() }
+    }
+
+    @Test fun gamesAreNotGreyedOutWhileStorageStarts() = runBlocking {
+        val folder = file("ps2/Okami.iso").parentFile!!
+        repo().addFolder(folder.path, "ps2")
+        until { roms().size == 1 }
+        val before = roms().single()
+        out += folder.path // not mounted yet
+        val booted = repo(justBooted = true)
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Set<String>>()
+        val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { booted.library.collect { seen += it.offline } }
+        booted.refreshAll()
+        delay(1_500)
+        assertEquals(listOf("Okami.iso"), booted.shelves())
+        out.clear()
+        until { !booted.storageStarting.value }
+        delay(500)
+        watching.cancel()
+        assertTrue(seen.isNotEmpty() && seen.all { it.isEmpty() })
+        assertEquals(before, roms().single())
+    }
+
+    @Test fun aCardThatNeverComesIsGreyedOutInTheEnd() = runBlocking {
+        val card = file("card/ps2/Okami.iso").parentFile!!
+        repo().addFolder(card.path, "ps2")
+        until { roms().size == 1 }
+        out += card.path
+        val booted = repo(justBooted = true, startUpMs = 1_500)
+        assertTrue(booted.library.first().offline.isEmpty())
+        until { booted.library.first().offline == roms().map { it.key }.toSet() }
     }
 
     @Test fun aCopyThatCanBePlayedStandsInForTheOneOnTheCard() = runBlocking {

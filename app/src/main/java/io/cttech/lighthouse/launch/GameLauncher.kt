@@ -63,6 +63,8 @@ class GameLauncher(
     private val context: Context,
     private val preferredProfile: (String) -> String? = { null },
     private val gameProfile: (String) -> String? = { null },
+    /** Just after a boot: storage that isn't there may only be late. */
+    private val storageStarting: () -> Boolean = { false },
 ) {
     private val pm = context.packageManager
 
@@ -123,7 +125,11 @@ class GameLauncher(
         }
         val path = game.path ?: return LaunchResult.Failed("No file for ${game.title}")
         // Said here, rather than leaving an emulator to fail on a file that isn't there.
-        if (game.offline || io.cttech.lighthouse.library.folderIsOffline(File(path).parent.orEmpty(), mountedRoots()) { true }) return LaunchResult.CardOut(game.title)
+        if (game.offline) return LaunchResult.CardOut(game.title)
+        if (io.cttech.lighthouse.library.folderIsOffline(File(path).parent.orEmpty(), mountedRoots()) { true }) {
+            return if (storageStarting() || io.cttech.lighthouse.library.onInternalStorage(path)) LaunchResult.Failed("The device's storage is still starting up. Try again in a moment.")
+            else LaunchResult.CardOut(game.title)
+        }
         if (!File(path).exists()) return LaunchResult.Failed("${File(path).name} isn't there any more. It may have been moved or deleted.")
         val extension = File(path).extension
         val (profile, pkg) = activeProfile(game.platformId, game.key, extension)
