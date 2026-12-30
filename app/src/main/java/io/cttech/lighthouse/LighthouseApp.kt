@@ -2,6 +2,7 @@ package io.cttech.lighthouse
 
 import io.cttech.lighthouse.ui.home.toUi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -24,6 +25,24 @@ class LighthouseApp : Application() {
     /** Game info for the details page (libretro database, downloaded per platform on request). */
     val gameInfo by lazy { io.cttech.lighthouse.metadata.GameInfoStore(this) }
 
+    val artStore by lazy { io.cttech.lighthouse.art.ArtStore(this) }
+
+    /** Backgrounds, logos and screenshots. */
+    val art by lazy {
+        io.cttech.lighthouse.art.ArtService(artStore, settings, gameInfo, ::gamesByInterest, { covers.hasNetwork() })
+    }
+
+    /** The library without hidden games: favourites and what was played lately first. */
+    private suspend fun gamesByInterest(): List<io.cttech.lighthouse.model.Game> {
+        val dao = db.library()
+        val hidden = dao.observeHidden().first().toSet()
+        val favourites = dao.favourites().map { it.gameKey }.toSet()
+        val played = dao.plays().associate { it.gameKey to it.lastPlayedAt }
+        val overrides = settings.gameOverrides
+        return dao.allGames().filter { it.key !in hidden }.map { it.toUi(overrides) }
+            .sortedWith(compareBy({ it.key !in favourites }, { -(played[it.key] ?: 0L) }))
+    }
+
     val covers: CoverService by lazy { CoverService(this, db.library(), CoverStore(this), settings, cacheDir) }
 
     val repository: LibraryRepository by lazy {
@@ -34,10 +53,14 @@ class LighthouseApp : Application() {
             covers.applyShortcuts()
         }, afterScanOnline = {
             if (settings.setupDone) covers.checkNewGames() // setup has its own covers step
-            if (settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic) fetchAllGameInfo()
+            // Side by side: game info is slow (a few seconds a game), and art is what Showcase is waiting for.
+            kotlinx.coroutines.coroutineScope {
+                launch { art.checkNewGames() }
+                if (settings.gameInfoMode == io.cttech.lighthouse.system.GameInfoMode.Automatic) fetchAllGameInfo()
+            }
         }, otherGameData = object : OtherGameData {
-            override suspend fun keys() = settings.gameEmulators.keys + settings.gameOverrides.keys + settings.lastDiscs.keys + settings.gameTitles.keys + gameInfo.gameKeys()
-            override suspend fun move(moves: Map<String, String>) { settings.moveGames(moves); gameInfo.moveKeys(moves) }
+            override suspend fun keys() = settings.gameEmulators.keys + settings.gameOverrides.keys + settings.lastDiscs.keys + settings.gameTitles.keys + gameInfo.gameKeys() + artStore.keys()
+            override suspend fun move(moves: Map<String, String>) { settings.moveGames(moves); gameInfo.moveKeys(moves); artStore.moveKeys(moves) }
         }, onError = ::sayLibraryFailed)
     }
 
@@ -54,7 +77,7 @@ class LighthouseApp : Application() {
 
     /** Backup and restore (Settings → System). */
     val backups by lazy {
-        io.cttech.lighthouse.backup.Backups(this, db.library(), settings, gameInfo, { repository.storageRoots() }, { FlavorStorage.hasAccess(this) })
+        io.cttech.lighthouse.backup.Backups(this, db.library(), settings, gameInfo, { repository.storageRoots() }, { FlavorStorage.hasAccess(this) }, artStore)
     }
 
     /** Automatic game info: whatever the library still lacks (platform databases, Steam lookups). */

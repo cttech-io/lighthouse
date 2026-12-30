@@ -272,6 +272,26 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- Backgrounds, logos and screenshots -----------------------------------------------------------
+    private val artStore = (app as LighthouseApp).artStore
+    private val artService = (app as LighthouseApp).art
+    val gameArt: StateFlow<Map<String, io.cttech.lighthouse.art.GameArt>> = artStore.art
+    val artJob = artService.job
+    init { viewModelScope.launch { artStore.load() } }
+
+    fun answerArtOffer(yes: Boolean) = setArtMode(if (yes) io.cttech.lighthouse.system.ArtMode.Always else io.cttech.lighthouse.system.ArtMode.Never)
+
+    /** Turning it on fetches what the library lacks straight away. */
+    fun setArtMode(mode: io.cttech.lighthouse.system.ArtMode) {
+        settings.updateArtMode(mode)
+        if (mode == io.cttech.lighthouse.system.ArtMode.Always) findMissingArt(retry = false)
+    }
+
+    /** On the app's own time: leaving Settings or HOME doesn't stop it. */
+    fun findMissingArt(retry: Boolean = true) { viewModelScope.launch { artService.findMissing(retry) } }
+    suspend fun artSize(): Long = artStore.size()
+    suspend fun deleteArt() = artStore.deleteAll()
+
     /** Downloaded game info, for Settings → Covers. */
     fun gameInfoDownloads() = gameInfo.downloaded()
     suspend fun deleteGameInfo() = gameInfo.deleteAll()
@@ -628,7 +648,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         prefs.update { it.copy(selectedKey = target.key, tabDirection = dir) }
     }
 
-    /** Y on a platform tab: Carousel → Grid → List → Carousel. */
+    /** Y on a platform tab: Carousel → Grid → List → Showcase → Carousel. */
     fun toggleLayout() = settings.updateLayout(nextLayout(settings.layout))
 
     /** [game] comes from the shelf: looked up by [index], a library that has just changed would name another one. */

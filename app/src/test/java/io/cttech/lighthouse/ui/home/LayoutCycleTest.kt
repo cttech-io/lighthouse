@@ -8,6 +8,7 @@ class LayoutCycleTest {
     @Test fun yCyclesThroughEveryLayout() {
         assertEquals(HomeLayout.Grid, nextLayout(HomeLayout.Carousel))
         assertEquals(HomeLayout.ListDetails, nextLayout(HomeLayout.Grid))
-        assertEquals(HomeLayout.Carousel, nextLayout(HomeLayout.ListDetails))
+        assertEquals(HomeLayout.Showcase, nextLayout(HomeLayout.ListDetails))
+        assertEquals(HomeLayout.Carousel, nextLayout(HomeLayout.Showcase))
     }
 }

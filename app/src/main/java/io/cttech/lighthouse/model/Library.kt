@@ -46,7 +46,10 @@ sealed interface HomeTab {
 }
 
 /** How platform tabs show their games. [ListDetails]: names down the left, the focused game's details on the right. */
-enum class HomeLayout(val label: String) { Carousel("Carousel"), Grid("Grid"), ListDetails("List") }
+enum class HomeLayout(val label: String) { Carousel("Carousel"), Grid("Grid"), ListDetails("List"), Showcase("Showcase") }
+
+/** How the HOME page shows its sections. [Showcase]: the focused game's art, logo and info on top, one section at a time below. */
+enum class HomePageLayout(val label: String) { Rows("Rows"), Showcase("Showcase") }
 
 /** One of the user's own shelves; [keys] are its games in the order they were added. */
 data class GameCollection(val id: Long, val name: String, val keys: List<String>) {

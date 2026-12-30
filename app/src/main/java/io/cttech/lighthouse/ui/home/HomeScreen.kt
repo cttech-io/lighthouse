@@ -81,6 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.model.HomeLayout
+import io.cttech.lighthouse.model.HomePageLayout
 import io.cttech.lighthouse.model.HomeTab
 import io.cttech.lighthouse.ui.components.CoverCard
 import io.cttech.lighthouse.ui.components.fadingEdges
@@ -157,7 +158,14 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     val accessPrompt = state.showAccessPrompt && !setupOpen // setup asks for access itself
     val busy = crashReport != null || accessPrompt || quickOpen || launchIssue != null || menuOpen || optionsFor != null || pickerFor != null || collectionsFor != null || emulatorFor != null || discsFor != null || renameFor != null || detailsFor != null || drawerOpen || searchOpen || setupOpen
     val showCoverOffer = coverOffer.isNotEmpty() && !busy
-    val overlay = busy || showCoverOffer
+    val showcaseOn = if (tab is HomeTab.Home) settings.homeLayout == HomePageLayout.Showcase && state.homeRows.isNotEmpty()
+        else settings.layout == HomeLayout.Showcase && state.gamesFor(tab).isNotEmpty()
+    val showcase = remember { ShowcaseState() }
+    showcase.Settle()
+    val gameArt by vm.gameArt.collectAsStateWithLifecycle()
+    val artJob by vm.artJob.collectAsStateWithLifecycle()
+    val showArtOffer = showcaseOn && settings.artMode == io.cttech.lighthouse.system.ArtMode.Ask && !busy && !showCoverOffer && state.library.isNotEmpty()
+    val overlay = busy || showCoverOffer || showArtOffer
 
     val ticks = rememberTicks()
     val toggleFavourite = remember(vm, ticks) { { game: io.cttech.lighthouse.model.Game -> vm.toggleFavourite(game); ticks.press() } }
@@ -169,6 +177,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             setupOpen -> return@BackHandler // setup has its own Back handling
             crashReport != null -> crashReport = null
             showCoverOffer -> vm.covers.answerOffer(fetch = false)
+            showArtOffer -> vm.answerArtOffer(false)
             pickerFor != null -> vm.covers.closePicker()
             collectionsFor != null -> vm.closeCollections()
             emulatorFor != null -> vm.closeEmulatorPicker()
@@ -251,6 +260,8 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             },
     ) {
         ThemeBackground(tab.key) { platformGlow.value }
+        // Always here, so the art fades out when a tab without Showcase comes up.
+        ShowcaseArt { if (showcaseOn) showcase.gameOn(tab.key, state.library).let { g -> showcasePicture(g, g?.let { gameArt[it.key] }) } else null }
         // Pop-ups and Settings are drawn over HOME; while one is open TalkBack shouldn't wander into HOME behind it.
         Column(Modifier.fillMaxSize().then(if (overlay) Modifier.clearAndSetSemantics {} else Modifier)) {
             TopBar(state.tabs, state.selectedTab, onSelect = vm::selectTab) {
@@ -264,7 +275,7 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
             val metrics = remember(settings.cardSize, maxWidth, maxHeight, textScale) { CardMetrics.of(settings.cardSize, maxWidth, maxHeight, textScale) }
             CompositionLocalProvider(LocalCardMetrics provides metrics) {
             AnimatedContent(
-                targetState = tab to settings.layout,
+                targetState = Triple(tab, settings.layout, settings.homeLayout),
                 transitionSpec = {
                     val dir = state.tabDirection
                     val tabChanged = initialState.first.key != targetState.first.key
@@ -275,10 +286,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                         fadeIn(tween(220)).togetherWith(fadeOut(tween(160)))
                     }
                 },
-                contentKey = { (t, l) -> t.key + l.name },
+                contentKey = { (t, l, h) -> t.key + if (t is HomeTab.Home) h.name else l.name },
                 modifier = Modifier.fillMaxSize(),
                 label = "homeBody",
-            ) { (shownTab, layout) ->
+            ) { (shownTab, layout, homeLayout) ->
                 val games = state.gamesFor(shownTab)
                 // Kept while nothing in it changes, so moving along a shelf doesn't redraw every card on it.
                 val actions = remember(shownTab, state.favourites) {
@@ -295,6 +306,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 val focus by vm.focus.collectAsStateWithLifecycle()
                 val remembered = focus[shownTab.key]
                 val focusIndex = remember(state, shownTab, remembered) { state.focusIndexFor(shownTab, remembered) }
+                val showcaseInfo: @Composable () -> Unit = {
+                    val infos by vm.gameInfos.collectAsStateWithLifecycle()
+                    ShowcaseInfo(showcase, shownTab.key, state.library, gameArt, infos, playTime)
+                }
                 // Re-key on size so removing the focused favourite rebuilds the shelf and restores focus.
                 key(games.size) {
                     when {
@@ -308,10 +323,20 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                             onDoneMoving = vm::finishMovingFavourite,
                             onFocusedKey = vm::onHomeFocused,
                             onOpenPlatform = vm::selectTab,
+                            showcase = showcaseInfo.takeIf { homeLayout == HomePageLayout.Showcase },
+                            onFocusedItem = { showcase.focused = ShowcaseState.Showing(shownTab.key, it) },
                             refocus = accessPrompt, // quick-settings panels hand focus back to their icon instead
                         )
                         games.isEmpty() -> EmptyShelf(shownTab, refocus = accessPrompt)
                         layout == HomeLayout.Carousel -> CarouselShelf(games, focusIndex, actions, refocus = accessPrompt)
+                        layout == HomeLayout.Showcase -> {
+                            LaunchedEffect(Unit) { vm.loadGameInfo(games, games.getOrNull(focusIndex)) }
+                            ShowcaseShelf(
+                                games, focusIndex, actions, refocus = accessPrompt, cardSize = settings.cardSize,
+                                onShow = { showcase.focused = ShowcaseState.Showing(shownTab.key, io.cttech.lighthouse.model.HomeItem.GameItem(it)) },
+                                info = showcaseInfo,
+                            )
+                        }
                         layout == HomeLayout.ListDetails -> ListDetailsShelf(
                             games, focusIndex, actions, refocus = accessPrompt,
                             vm = vm, playTime = playTime,
@@ -330,7 +355,11 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 quickClosed = true
             }
         }
-        CoverJobPill(coverJob, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 52.dp))
+        CoverJobPill(if (coverJob?.running == true) coverJob else artJob ?: coverJob,
+            // Showcase has covers right down to the hints: beside those instead, on screens wide enough for both.
+            if (showcaseOn && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900) Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 2.dp)
+            else Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 52.dp),
+        )
         // The game menu, collections, cover picker and launch problem dialog open from a card: inside Search while it's open,
         // since Search keeps focus to itself.
         val launchIssueDialog: @Composable () -> Unit = {
@@ -526,6 +555,9 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                 onAlways = { vm.covers.answerOffer(fetch = true, always = true); refocusToken++ },
                 onNotNow = { vm.covers.answerOffer(fetch = false); refocusToken++ },
             )
+        }
+        if (showArtOffer) {
+            ArtOfferDialog(onYes = { vm.answerArtOffer(true); refocusToken++ }, onNo = { vm.answerArtOffer(false); refocusToken++ })
         }
         if (setupOpen) {
             io.cttech.lighthouse.ui.settings.SetupWizard(vm) {
@@ -765,7 +797,7 @@ private fun CoverJobPill(job: io.cttech.lighthouse.covers.CoverJob?, modifier: M
         Column(
             Modifier
                 .background(Lh.colors.surface.copy(alpha = 0.92f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
                 .width(260.dp),
         ) {
             Text(

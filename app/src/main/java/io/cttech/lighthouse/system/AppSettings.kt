@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import io.cttech.lighthouse.model.COLLECTION_SECTION_PREFIX
 import io.cttech.lighthouse.model.HomeLayout
+import io.cttech.lighthouse.model.HomePageLayout
 import org.json.JSONObject
 
 enum class HapticStrength { Off, Light, Normal, Strong }
@@ -18,6 +19,9 @@ enum class HomeButtonAction { TopLeft, LastPosition }
 
 /** Games that arrive without local artwork: ask before going online, fetch on its own, or leave them. */
 enum class CoverAutoMode { Ask, Always, Never }
+
+/** Backgrounds, logos and screenshots: [Ask] until Showcase is first used, then as the user said. */
+enum class ArtMode { Ask, Always, Never }
 
 /** Game info for the details page: fetched only from its button, or automatically for the whole library. */
 enum class GameInfoMode { OnRequest, Automatic }
@@ -76,6 +80,7 @@ class AppSettings(context: Context) {
             if (!prefs.contains(KEY_THEME)) putString(KEY_THEME, "aurora")
             if (!prefs.contains(KEY_FONT)) putString(KEY_FONT, "exo2")
             if (!prefs.contains(KEY_LAYOUT)) putString(KEY_LAYOUT, HomeLayout.ListDetails.name)
+            if (!prefs.contains(KEY_HOME_LAYOUT)) putString(KEY_HOME_LAYOUT, HomePageLayout.Showcase.name)
         }.apply()
     }
 
@@ -212,6 +217,14 @@ class AppSettings(context: Context) {
         prefs.edit().putString(KEY_COVER_AUTO, mode.name).apply()
     }
 
+    var artMode by mutableStateOf(enumPref(KEY_ART, ArtMode.Ask))
+        private set
+
+    fun updateArtMode(mode: ArtMode) {
+        artMode = mode
+        prefs.edit().putString(KEY_ART, mode.name).apply()
+    }
+
     var gameInfoMode by mutableStateOf(enumPref(KEY_GAME_INFO, GameInfoMode.OnRequest))
         private set
 
@@ -332,6 +345,15 @@ class AppSettings(context: Context) {
     fun updateLayout(l: HomeLayout) {
         layout = l
         prefs.edit().putString(KEY_LAYOUT, l.name).apply()
+    }
+
+    /** How the HOME page looks. Installed before 0.6.0: as it was, until changed. */
+    var homeLayout by mutableStateOf(enumPref(KEY_HOME_LAYOUT, if (olderInstall) HomePageLayout.Rows else HomePageLayout.Showcase))
+        private set
+
+    fun updateHomeLayout(l: HomePageLayout) {
+        homeLayout = l
+        prefs.edit().putString(KEY_HOME_LAYOUT, l.name).apply()
     }
 
     /** The stats line at the top of HOME (games, apps, free space, last scan). Off by default. */
@@ -558,6 +580,7 @@ class AppSettings(context: Context) {
         const val KEY_SETUP_STEP = "setup_step"
         const val KEY_SGDB = "steamgriddb_api_key"
         const val KEY_COVER_AUTO = "cover_auto"
+        const val KEY_ART = "game_art"
         const val KEY_GAME_INFO = "game_info_mode"
         const val KEY_COVER_OFFERED = "cover_offered"
         const val KEY_COVER_APPS = "cover_for_apps"
@@ -583,6 +606,7 @@ class AppSettings(context: Context) {
         const val KEY_DIM = "background_dim"
         const val KEY_ACCENT = "accent_color"
         const val KEY_LAYOUT = "layout"
+        const val KEY_HOME_LAYOUT = "home_layout"
         const val KEY_HOME_ORDER = "home_section_order"
         const val KEY_HOME_HIDDEN = "home_sections_hidden"
         const val KEY_HOME_STATS = "home_stats"
@@ -599,7 +623,7 @@ class AppSettings(context: Context) {
             KEY_TEXT_SIZE,
             KEY_HAPTIC_STRENGTH, KEY_HAPTIC_LAST, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
             KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_GAME_TITLES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
-            KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_ORDER,
+            KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_LAYOUT, KEY_HOME_ORDER, KEY_ART,
         )
 
         /** Settings this version doesn't know are let through: nothing reads them. */

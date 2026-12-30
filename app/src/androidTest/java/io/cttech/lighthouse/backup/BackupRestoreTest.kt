@@ -49,6 +49,7 @@ class BackupRestoreTest {
         backups.folder().deleteRecursively()
         File(context.filesDir, "covers").deleteRecursively()
         File(context.filesDir, "gameinfo").deleteRecursively()
+        File(context.filesDir, "art").deleteRecursively()
     }
 
     @After
@@ -87,6 +88,10 @@ class BackupRestoreTest {
 
         info.resolve("descriptions.tsv").writeText("$oldGta\tMy own words\n")
 
+        val art = File(context.filesDir, "art/0123456789abcdef0123").apply { mkdirs() }
+        art.resolve("logo-90.webp").writeBytes(byteArrayOf(4, 5))
+        art.resolveSibling("index.tsv").writeText("$oldGta\t${art.name}\n")
+
         val file = backups.backUp()
         assertTrue(file.isFile)
         assertEquals(listOf(file.name), backups.list().map { it.file.name })
@@ -96,6 +101,7 @@ class BackupRestoreTest {
         dao.deleteGames(dao.allGames().map { it.id })
         dao.insertGames(listOf(game(newGta), game(chrome)))
         image.delete()
+        art.parentFile!!.deleteRecursively()
         info.deleteRecursively()
         context.getSharedPreferences("lighthouse_settings", Context.MODE_PRIVATE).edit().clear().putBoolean("setup_done", true).commit()
 
@@ -111,6 +117,10 @@ class BackupRestoreTest {
         val cover = dao.covers().single()
         assertEquals(newGta, cover.gameKey)
         assertTrue(File(cover.path).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+
+        val restoredArt = io.cttech.lighthouse.art.ArtStore(context).also { it.load() }.art.value
+        assertEquals(setOf(newGta), restoredArt.keys)
+        assertTrue(File(restoredArt.getValue(newGta).logo!!).readBytes().contentEquals(byteArrayOf(4, 5)))
 
         // Game details come back without going online, attached to the game on the new card.
         assertEquals("GTA\tdetails", java.util.zip.GZIPInputStream(info.resolve("ps2.tsv.gz").inputStream()).bufferedReader().readText().trim())

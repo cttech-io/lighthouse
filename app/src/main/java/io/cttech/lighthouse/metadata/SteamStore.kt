@@ -43,6 +43,14 @@ class SteamStore(private val get: (url: String) -> ByteArray? = { httpGetOrFail(
         return runCatching { parseDetails(String(body), appId) }.getOrNull()
     }
 
+    /** The store page's screenshots, as image URLs. */
+    fun screenshots(appId: Int): List<String> {
+        val body = get("$BASE/api/appdetails?appids=$appId&filters=screenshots") ?: return emptyList()
+        // "data" is an empty list instead of an object when the page has none.
+        val shots = answer(body).optJSONObject(appId.toString())?.optJSONObject("data")?.optJSONArray("screenshots") ?: return emptyList()
+        return List(shots.length()) { shots.optJSONObject(it)?.optString("path_full").orEmpty() }.filter { it.startsWith("https://") }
+    }
+
     /** Not JSON at all (a sign-in page on hotel Wi-Fi, "null" when Steam has had enough): that's no answer. */
     private fun answer(body: ByteArray): JSONObject =
         runCatching { JSONObject(String(body)) }.getOrElse { throw LookupFailed("Steam sent something that isn't an answer") }

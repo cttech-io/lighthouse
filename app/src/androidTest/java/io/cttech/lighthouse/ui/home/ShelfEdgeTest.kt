@@ -79,6 +79,25 @@ class ShelfEdgeTest {
 
     @Test fun carousel() { show { CarouselShelf(games, 0, actions, refocus = false) }; stays() }
 
+    @Test fun showcaseTab() { show { ShowcaseShelf(games, 0, actions, refocus = false, cardSize = io.cttech.lighthouse.system.CardSize.Medium, onShow = {}) {} }; stays() }
+
+    /** Every row of a Showcase HOME can be reached, down and back up, though only one and a bit are on screen. */
+    @Test fun showcaseHome() {
+        var shown = ""
+        val rows = (1..5).map { r -> HomeRow("row$r", "Row $r", games.map { HomeItem.GameItem(it.copy(key = "r$r-${it.key}")) }, false) }
+        show {
+            HomeDashboard(
+                rows = rows, statusLine = "", rememberedKey = null, actions = actions, onFocusedKey = {}, onOpenPlatform = {}, refocus = false,
+                showcase = {}, onFocusedItem = { shown = it.key },
+            )
+        }
+        assertEquals("r1-g1", shown)
+        for (r in 2..5) { move(FocusDirection.Down); assertTrue("row $r, but $shown", shown.startsWith("r$r-")) }
+        for (r in 4 downTo 1) { move(FocusDirection.Up); assertTrue("row $r, but $shown", shown.startsWith("r$r-")) }
+        move(FocusDirection.Up)
+        assertTrue(onIcon)
+    }
+
     @Test fun grid() { show { GridShelf(games, 0, actions, refocus = false) }; repeat(5) { move(FocusDirection.Right) }; assertFalse(onIcon) }
 
     @Test fun home() {
