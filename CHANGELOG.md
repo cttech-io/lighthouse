@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 (in testing)
+
+**Fixed**
+- **Games no longer show "SD card out" while the device starts up.** Android only makes storage available a few seconds after Lighthouse appears, so every game was greyed out, even on internal storage. If the card really is out, its games are greyed out about a minute after starting.
+
 ## 0.5.1 (2026-12-28)
 
 **Fixed**

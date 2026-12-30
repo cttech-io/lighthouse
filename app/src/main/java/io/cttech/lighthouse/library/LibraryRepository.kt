@@ -60,6 +60,10 @@ class LibraryRepository(
     private val isOffline: ((path: String) -> Boolean)? = null,
     /** Storage to look for games on, instead of the device's own (tests). */
     private val roots: (() -> List<File>)? = null,
+    /** The device is only just starting, so storage may still be on its way. */
+    justBooted: Boolean = deviceJustBooted(app),
+    /** How long after that a card that isn't there counts as out. */
+    private val startUpMs: Long = 60_000,
 ) {
     // Lighthouse is the Home app: a full disk or a database error here must never take it down.
     private val scope = CoroutineScope(
@@ -83,6 +87,13 @@ class LibraryRepository(
     /** GameNative shortcut -> the storage its game was last seen on. */
     private val installs by lazy { app.getSharedPreferences("pc_installs", android.content.Context.MODE_PRIVATE) }
 
+    private val _storageStarting = MutableStateFlow(justBooted)
+    /**
+     * After a boot, storage (internal storage too) is only mounted once Lighthouse is already on screen. Until it's all
+     * there, or [startUpMs] have passed, nothing is said to be on a card that's out.
+     */
+    val storageStarting: StateFlow<Boolean> = _storageStarting
+
     // Known before the first scan, so a start without the card shows its games greyed out from the beginning.
     init {
         scope.launch {
@@ -91,19 +102,33 @@ class LibraryRepository(
                 locatePcGamesLocked()
             }
         }
+        if (justBooted) scope.launch {
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(startUpMs) {
+                    while (activeSources().any { offlineNow(it.path) } || installsNotIn(storageRoots()).isNotEmpty()) delay(1_000)
+                }
+                // What was missing a moment ago is there now: forgotten first, or its games would flash grey.
+                offlineFolders.value = activeSources().map { it.path }.filter(::offlineNow)
+                installsOut.value = installsNotIn(storageRoots())
+            } finally { _storageStarting.value = false }
+            refreshAll() // with everything there, or to say what isn't
+        }
     }
 
     /** The library's games, and the keys of those whose card is out. */
     data class Library(val games: List<GameEntity>, val offline: Set<String>)
 
-    val library: Flow<Library> = combine(dao.observeGames(), offlineFolders, installsOut) { list, folders, installs ->
+    val library: Flow<Library> = combine(dao.observeGames(), offlineFolders, installsOut, _storageStarting) { list, folders, installs, starting ->
         fun GameEntity.isOut() = isIn(folders) || (kind == GameKind.ROM && locator in installs)
         val (offline, here) = list.partition { it.isOut() }
         if (offline.isEmpty()) return@combine Library(list, emptySet())
         // Another copy that can be played now (on internal storage, say) stands in for the one on the card.
         val playable = here.mapTo(HashSet()) { it.platformId to it.sortTitle }
         val out = offline.filter { (it.platformId to it.sortTitle) !in playable }.mapTo(HashSet()) { it.key }
-        Library(list.filter { !it.isOut() || it.key in out }, out)
+        val shown = list.filter { !it.isOut() || it.key in out }
+        // Internal storage can't be taken out: it's only ever late.
+        val greyed = if (starting) emptySet() else shown.filter { it.key in out && (it.locator in installs || !onInternalStorage(it.locator)) }.mapTo(HashSet()) { it.key }
+        Library(shown, greyed)
     }.onEach { l -> lastGames = l.games.associateBy { it.key } }
 
     val games: Flow<List<GameEntity>> = library.map { it.games }
@@ -454,6 +479,12 @@ class LibraryRepository(
         return replaces.entries.associate { (path, old) -> old.key to gameKey(platformId, path) }
     }
 
+    /** GameNative shortcuts whose game was last seen on storage that isn't one of [mounted]. */
+    private fun installsNotIn(mounted: List<File>): Set<String> {
+        val paths = mounted.mapTo(HashSet<Any?>()) { it.absolutePath }
+        return installs.all.filterValues { it !in paths }.keys
+    }
+
     /** Notes which storage GameNative's Steam games are on, and which of them are on a card that's out. */
     private suspend fun locatePcGamesLocked() {
         val ids = dao.games(PlatformCatalog.GAMENATIVE, GameKind.ROM).filter { it.locator.endsWith(".steam", ignoreCase = true) }
@@ -490,9 +521,9 @@ class LibraryRepository(
 
     private fun offlineNow(path: String): Boolean = isOffline?.invoke(path) ?: folderOffline(path)
 
-    /** A deleted folder on storage that's there isn't offline: its games are gone. */
+    /** A deleted folder on storage that's there isn't offline: its games are gone. While storage starts, it may just not be there yet. */
     private fun folderOffline(path: String): Boolean = folderIsOffline(path, storageRoots().map { it.absolutePath }) { p ->
-        File(p).let { !it.exists() || it.list() != null }
+        File(p).let { if (it.exists()) it.list() != null else !_storageStarting.value }
     }
 
     /** File events arrive in bursts (a copy fires many); wait for quiet, then rescan that platform only. */
@@ -560,6 +591,13 @@ internal fun folderIsOffline(path: String, mounted: List<String>, readable: (Str
 }
 
 private val VOLUME = Regex("^/storage/(emulated/\\d+|[^/]+)")
+
+internal fun onInternalStorage(path: String): Boolean = path.startsWith("/storage/emulated/")
+
+/** Within minutes of a boot, or internal storage isn't mounted yet (it waits for the screen lock's PIN, however long that takes). */
+private fun deviceJustBooted(app: Application): Boolean =
+    android.os.SystemClock.elapsedRealtime() < 3 * 60_000 ||
+        app.getSystemService(StorageManager::class.java).primaryStorageVolume.state != android.os.Environment.MEDIA_MOUNTED
 
 data class VolumeSpace(val label: String, val freeBytes: Long)
 data class ScanInfo(val volumes: List<VolumeSpace> = emptyList(), val lastScanAt: Long = 0)

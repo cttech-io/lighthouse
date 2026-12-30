@@ -97,7 +97,7 @@ private data class UiPrefs(
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as LighthouseApp).repository
     private val settings = (app as LighthouseApp).settings
-    private val launcher = GameLauncher(app, { platformId -> settings.emulatorChoice[platformId] }, { key -> settings.gameEmulators[key] })
+    private val launcher = GameLauncher(app, { platformId -> settings.emulatorChoice[platformId] }, { key -> settings.gameEmulators[key] }, { repo.storageStarting.value })
 
     private val _launchIssue = MutableStateFlow<LaunchResult?>(null)
     /** A launch that didn't start (missing emulator, permission, core…), shown as a dialog with a fix. */
