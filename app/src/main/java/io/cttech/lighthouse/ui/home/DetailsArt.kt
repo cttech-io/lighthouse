@@ -75,16 +75,20 @@ import io.cttech.lighthouse.ui.components.trapFocus
 import java.io.File
 
 /** Behind the whole details page only art made to be a background is sharp: a screenshot or the cover is blurred. */
-internal fun detailsPicture(game: Game, art: GameArt?): ShowcasePicture? =
+internal fun softPicture(game: Game, art: GameArt?): ShowcasePicture? =
     art?.background?.let { ShowcasePicture(it, soft = false) }
         ?: (art?.screenshots?.firstOrNull() ?: game.coverPath)?.let { ShowcasePicture(it, soft = true) }
 
 /** The game's art over the whole page, darkening (on a light theme: lightening) towards the bottom, where the text is. */
 @Composable
-internal fun DetailsBackdrop(picture: ShowcasePicture?) {
+internal fun DetailsBackdrop(picture: ShowcasePicture?) = ShadedArt(picture, 0f to 0.66f, 0.45f to 0.84f, 0.75f to 0.96f)
+
+/** [picture] over the whole screen, under the theme's background colour at [shade]'s strengths, from top to bottom. */
+@Composable
+internal fun ShadedArt(picture: ShowcasePicture?, vararg shade: Pair<Float, Float>) {
     val context = LocalContext.current
     val background = Lh.colors.background
-    Crossfade(picture, Modifier.fillMaxSize(), animationSpec = tween(260), label = "detailsArt") { p ->
+    Crossfade(picture, Modifier.fillMaxSize(), animationSpec = tween(260), label = "shadedArt") { p ->
         if (p != null) Box(Modifier.fillMaxSize()) {
             AsyncImage(
                 model = remember(p) { ImageRequest.Builder(context).data(File(p.path)).apply { if (p.soft) tiny(24, 24) }.build() },
@@ -94,7 +98,7 @@ internal fun DetailsBackdrop(picture: ShowcasePicture?) {
                 modifier = Modifier.fillMaxSize(),
             )
             Box(Modifier.fillMaxSize().drawBehind {
-                drawRect(Brush.verticalGradient(0f to background.copy(alpha = 0.66f), 0.45f to background.copy(alpha = 0.84f), 0.75f to background.copy(alpha = 0.96f)))
+                drawRect(Brush.verticalGradient(*Array(shade.size) { shade[it].first to background.copy(alpha = shade[it].second) }))
             })
         }
     }

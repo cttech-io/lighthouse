@@ -266,11 +266,19 @@ internal fun ShowcaseArt(picture: () -> ShowcasePicture?) {
     }
 }
 
+/** The other layouts with Game art on: the focused game's art behind all of it. [picture] is read here, as in [ShowcaseArt]. */
+@Composable
+internal fun Backdrop(wordy: Boolean, picture: () -> ShowcasePicture?) {
+    // Lighter in the middle, over the covers; not behind List + Details, which has text all the way down.
+    val shade = if (wordy) floatArrayOf(0.78f, 0.8f, 0.88f) else floatArrayOf(0.74f, 0.6f, 0.86f)
+    ShadedArt(picture(), 0f to shade[0], 0.45f to shade[1], 1f to shade[2])
+}
+
 /** Showcase on a platform tab: the focused game on top, all of the platform's games in one row below. */
 @Composable
 internal fun ShowcaseShelf(
     games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean, cardSize: CardSize,
-    onShow: (Game) -> Unit, info: @Composable () -> Unit,
+    info: @Composable () -> Unit,
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFocus)
     val scope = rememberCoroutineScope()
@@ -298,7 +306,6 @@ internal fun ShowcaseShelf(
                         onFocused = {
                             focused = i
                             actions.onFocused(i, game)
-                            onShow(game)
                             // One game before it stays in view.
                             scope.launch { listState.animateScrollToItem((i - 1).coerceAtLeast(0)) }
                         },
@@ -327,10 +334,10 @@ internal fun ArtOfferDialog(onYes: () -> Unit, onNo: () -> Unit) {
             Modifier.popupWidth(520.dp).background(Lh.colors.surface, RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Download game art for Showcase?", color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Download game art?", color = Lh.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Backgrounds, logos and screenshots for your games, and for new ones as you add them. They come from Steam, libretro and, with a key, SteamGridDB. " +
-                    "Without them, Showcase uses your covers. You can change this in Settings → Covers.",
+                    "Games without any use their cover. You can change this in Settings → Covers.",
                 color = Lh.colors.textMuted, fontSize = 15.sp, lineHeight = 20.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

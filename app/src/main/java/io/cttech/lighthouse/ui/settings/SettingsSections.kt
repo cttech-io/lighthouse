@@ -479,7 +479,7 @@ private fun GameArtRows(vm: HomeViewModel) {
     SectionTitle("Game art")
     ToggleRow(
         "Download game art", settings.artMode == io.cttech.lighthouse.system.ArtMode.Always,
-        note = "Backgrounds, logos and screenshots, for Showcase. From Steam, libretro and, with a key, SteamGridDB.",
+        note = "Backgrounds, logos and screenshots, for Showcase, details pages and Settings → Appearance → Game art. From Steam, libretro and, with a key, SteamGridDB.",
     ) { vm.setArtMode(if (it) io.cttech.lighthouse.system.ArtMode.Always else io.cttech.lighthouse.system.ArtMode.Never) }
     SettingRow("Find missing game art", null, note = "Looks again for games that have no background or no logo.") { vm.findMissingArt() }
     if (art.isNotEmpty()) SettingRow(
@@ -691,6 +691,13 @@ internal fun ShelfSection() {
         display = { it.name },
         note = "Sizes follow your screen, so Medium suits most devices.",
     ) { settings.updateCardSize(it) }
+    ChoiceRow(
+        label = "Game art",
+        options = io.cttech.lighthouse.model.ArtStyle.entries,
+        selected = settings.artStyle,
+        display = { it.label },
+        note = "For every layout but Showcase, HOME included. Backdrop: the highlighted game's art behind everything. Wide card: its cover opens into its art, on HOME and in Carousel; Grid and List show the backdrop.",
+    ) { settings.updateArtStyle(it) }
 }
 
 /** The HOME page's sections: their order and which are shown. A on one: move up/down, hide/show. */

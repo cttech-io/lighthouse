@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.cttech.lighthouse.model.Game
+import io.cttech.lighthouse.model.ArtStyle
 import io.cttech.lighthouse.model.HomeLayout
 import io.cttech.lighthouse.model.HomePageLayout
 import io.cttech.lighthouse.model.HomeTab
@@ -164,7 +165,13 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     showcase.Settle()
     val gameArt by vm.gameArt.collectAsStateWithLifecycle()
     val artJob by vm.artJob.collectAsStateWithLifecycle()
-    val showArtOffer = showcaseOn && settings.artMode == io.cttech.lighthouse.system.ArtMode.Ask && !busy && !showCoverOffer && state.library.isNotEmpty()
+    val wideCards = settings.artStyle == ArtStyle.WideCard
+    // A wide card needs a row that goes sideways.
+    val backdropOn = !showcaseOn && settings.artStyle != ArtStyle.Off &&
+        !(wideCards && (tab is HomeTab.Home || settings.layout == HomeLayout.Carousel))
+    val wideArt: ((io.cttech.lighthouse.model.Game) -> io.cttech.lighthouse.art.GameArt?)? =
+        remember(wideCards, gameArt) { if (wideCards) ({ gameArt[it.key] }) else null }
+    val showArtOffer = (showcaseOn || settings.artStyle != ArtStyle.Off) && settings.artMode == io.cttech.lighthouse.system.ArtMode.Ask && !busy && !showCoverOffer && state.library.isNotEmpty()
     val overlay = busy || showCoverOffer || showArtOffer
 
     val ticks = rememberTicks()
@@ -261,6 +268,9 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
     ) {
         ThemeBackground(tab.key) { platformGlow.value }
         // Always here, so the art fades out when a tab without Showcase comes up.
+        Backdrop(wordy = tab !is HomeTab.Home && settings.layout == HomeLayout.ListDetails) {
+            if (backdropOn) showcase.gameOn(tab.key, state.library)?.let { softPicture(it, gameArt[it.key]) } else null
+        }
         ShowcaseArt { if (showcaseOn) showcase.gameOn(tab.key, state.library).let { g -> showcasePicture(g, g?.let { gameArt[it.key] }) } else null }
         // Pop-ups and Settings are drawn over HOME; while one is open TalkBack shouldn't wander into HOME behind it.
         Column(Modifier.fillMaxSize().then(if (overlay) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -296,7 +306,10 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                     CardActions(
                         accent = shownTab.accent(),
                         favourites = state.favourites,
-                        onFocused = { i, game -> vm.onFocused(shownTab, i, game) },
+                        onFocused = { i, game ->
+                            vm.onFocused(shownTab, i, game)
+                            showcase.focused = ShowcaseState.Showing(shownTab.key, io.cttech.lighthouse.model.HomeItem.GameItem(game))
+                        },
                         onLaunch = vm::launch,
                         onToggleFavourite = toggleFavourite,
                         onOptions = vm::openOptions,
@@ -323,17 +336,17 @@ fun HomeScreen(vm: HomeViewModel = viewModel()) {
                             onDoneMoving = vm::finishMovingFavourite,
                             onFocusedKey = vm::onHomeFocused,
                             onOpenPlatform = vm::selectTab,
+                            wideArt = wideArt,
                             showcase = showcaseInfo.takeIf { homeLayout == HomePageLayout.Showcase },
                             onFocusedItem = { showcase.focused = ShowcaseState.Showing(shownTab.key, it) },
                             refocus = accessPrompt, // quick-settings panels hand focus back to their icon instead
                         )
                         games.isEmpty() -> EmptyShelf(shownTab, refocus = accessPrompt)
-                        layout == HomeLayout.Carousel -> CarouselShelf(games, focusIndex, actions, refocus = accessPrompt)
+                        layout == HomeLayout.Carousel -> CarouselShelf(games, focusIndex, actions, refocus = accessPrompt, wideArt = wideArt)
                         layout == HomeLayout.Showcase -> {
                             LaunchedEffect(Unit) { vm.loadGameInfo(games, games.getOrNull(focusIndex)) }
                             ShowcaseShelf(
                                 games, focusIndex, actions, refocus = accessPrompt, cardSize = settings.cardSize,
-                                onShow = { showcase.focused = ShowcaseState.Showing(shownTab.key, io.cttech.lighthouse.model.HomeItem.GameItem(it)) },
                                 info = showcaseInfo,
                             )
                         }
@@ -613,7 +626,11 @@ internal class CardActions(
 )
 
 @Composable
-internal fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean) {
+internal fun CarouselShelf(
+    games: List<Game>, initialFocus: Int, actions: CardActions, refocus: Boolean,
+    /** Game art as wide cards: a game's art, for the focused card to open into. */
+    wideArt: ((Game) -> io.cttech.lighthouse.art.GameArt?)? = null,
+) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFocus)
     val scope = rememberCoroutineScope()
     val requester = remember { FocusRequester() }
@@ -645,8 +662,9 @@ internal fun CarouselShelf(games: List<Game>, initialFocus: Int, actions: CardAc
                     isFavourite = game.key in actions.favourites,
                     focusedScale = 1f,
                     drawnScale = 1f + m.carouselGrowth,
+                    width = m.carouselSlot,
+                    wide = wideArt?.invoke(game),
                     modifier = Modifier
-                        .width(m.carouselSlot)
                         .graphicsLayer {
                             val s = 1f + m.carouselGrowth * grow
                             scaleX = s
