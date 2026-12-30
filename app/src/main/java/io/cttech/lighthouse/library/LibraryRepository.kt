@@ -31,6 +31,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import io.cttech.lighthouse.system.readIdText
@@ -77,28 +79,29 @@ class LibraryRepository(
     private val watcher = storage.createWatcher { platformId -> scheduleRescan(platformId) }
 
     /**
-     * ROM folders on a card that's out. Their games stay in the database and on the shelves (greyed out), so dates, covers
-     * and favourites are as they were when the card is back.
+     * What's on a card that's out. In one piece, so nobody ever sees one part of it new and another still old.
+     * [folders]: ROM folders. Their games stay in the database and on the shelves (greyed out), so dates, covers and
+     * favourites are as they were when the card is back. [installs]: GameNative shortcuts whose game is installed on such
+     * a card (see [PcInstalls]). [starting]: see [storageStarting].
      */
-    private val offlineFolders = MutableStateFlow<List<String>>(emptyList())
+    private data class Away(val folders: List<String> = emptyList(), val installs: Set<String> = emptySet(), val starting: Boolean)
+    private val away = MutableStateFlow(Away(starting = justBooted))
 
-    /** GameNative shortcuts whose game is installed on a card that's out (see [PcInstalls]). */
-    private val installsOut = MutableStateFlow<Set<String>>(emptySet())
     /** GameNative shortcut -> the storage its game was last seen on. */
     private val installs by lazy { app.getSharedPreferences("pc_installs", android.content.Context.MODE_PRIVATE) }
 
-    private val _storageStarting = MutableStateFlow(justBooted)
     /**
      * After a boot, storage (internal storage too) is only mounted once Lighthouse is already on screen. Until it's all
      * there, or [startUpMs] have passed, nothing is said to be on a card that's out.
      */
-    val storageStarting: StateFlow<Boolean> = _storageStarting
+    val storageStarting: StateFlow<Boolean> = away.map { it.starting }.stateIn(scope, SharingStarted.Eagerly, justBooted)
 
     // Known before the first scan, so a start without the card shows its games greyed out from the beginning.
     init {
         scope.launch {
             lock.withLock {
-                offlineFolders.value = activeSources().map { it.path }.filter(::offlineNow)
+                val folders = activeSources().map { it.path }.filter(::offlineNow)
+                away.update { it.copy(folders = folders) }
                 locatePcGamesLocked()
             }
         }
@@ -108,9 +111,9 @@ class LibraryRepository(
                     while (activeSources().any { offlineNow(it.path) } || installsNotIn(storageRoots()).isNotEmpty()) delay(1_000)
                 }
                 // What was missing a moment ago is there now: forgotten first, or its games would flash grey.
-                offlineFolders.value = activeSources().map { it.path }.filter(::offlineNow)
-                installsOut.value = installsNotIn(storageRoots())
-            } finally { _storageStarting.value = false }
+                // After any scan that's running, which may have looked before it was.
+                lock.withLock { away.value = Away(activeSources().map { it.path }.filter(::offlineNow), installsNotIn(storageRoots()), starting = false) }
+            } finally { away.update { it.copy(starting = false) } }
             refreshAll() // with everything there, or to say what isn't
         }
     }
@@ -118,7 +121,7 @@ class LibraryRepository(
     /** The library's games, and the keys of those whose card is out. */
     data class Library(val games: List<GameEntity>, val offline: Set<String>)
 
-    val library: Flow<Library> = combine(dao.observeGames(), offlineFolders, installsOut, _storageStarting) { list, folders, installs, starting ->
+    val library: Flow<Library> = combine(dao.observeGames(), away) { list, (folders, installs, starting) ->
         fun GameEntity.isOut() = isIn(folders) || (kind == GameKind.ROM && locator in installs)
         val (offline, here) = list.partition { it.isOut() }
         if (offline.isEmpty()) return@combine Library(list, emptySet())
@@ -457,7 +460,7 @@ class LibraryRepository(
         val roms = RomScanner.scan(def, paths.map(::File).filter { it.isDirectory })
         // Checked after the scan: a card pulled out during it would otherwise read as its games being deleted.
         val offline = paths.filter(::offlineNow)
-        offlineFolders.update { before -> (before.filterNot { it in paths } + offline).distinct() }
+        away.update { a -> a.copy(folders = (a.folders.filterNot { it in paths } + offline).distinct()) }
         val existing = dao.games(platformId, GameKind.ROM)
         val known = existing.mapTo(HashSet()) { it.locator }
         val found = roms.mapTo(HashSet()) { it.path }
@@ -495,7 +498,7 @@ class LibraryRepository(
         val before = installs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
         val now = PcInstalls.locate(ids, before, read.filterKeys { it in mounted })
         if (now != before) installs.edit().clear().apply { now.forEach { (file, root) -> putString(file, root) } }.apply()
-        installsOut.value = now.filterValues { it !in mounted }.keys
+        away.update { a -> a.copy(installs = now.filterValues { it !in mounted }.keys) }
     }
 
     /**
@@ -503,7 +506,7 @@ class LibraryRepository(
      * file isn't here but is under the same name in another folder (moved, on a new card, or added after a restore).
      */
     private suspend fun moveDataLocked(replaced: Map<String, String>) {
-        val offline = offlineFolders.value
+        val offline = away.value.folders
         val here = dao.allGames().filterNot { it.isIn(offline) }.mapTo(HashSet()) { it.key }
         val matcher = KeyMatcher(here)
         val moves = HashMap(replaced)
@@ -523,7 +526,7 @@ class LibraryRepository(
 
     /** A deleted folder on storage that's there isn't offline: its games are gone. While storage starts, it may just not be there yet. */
     private fun folderOffline(path: String): Boolean = folderIsOffline(path, storageRoots().map { it.absolutePath }) { p ->
-        File(p).let { if (it.exists()) it.list() != null else !_storageStarting.value }
+        File(p).let { if (it.exists()) it.list() != null else !away.value.starting }
     }
 
     /** File events arrive in bursts (a copy fires many); wait for quiet, then rescan that platform only. */
