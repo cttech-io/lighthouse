@@ -249,7 +249,7 @@ internal fun ShowcaseArt(picture: () -> ShowcasePicture?) {
             Crossfade(current, animationSpec = tween(260), label = "showcaseArt") { p ->
                 if (p != null) AsyncImage(
                     // The cheapest blur there is, and one Android 11 can do too: a few pixels, stretched.
-                    model = remember(p) { ImageRequest.Builder(context).data(File(p.path)).apply { if (p.soft) size(20, 30) }.build() },
+                    model = remember(p) { ImageRequest.Builder(context).data(File(p.path)).apply { if (p.soft) tiny(20, 30) }.build() },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = if (p.soft) FilterQuality.High else FilterQuality.Low,
