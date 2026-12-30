@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +60,9 @@ import io.cttech.lighthouse.ui.components.FocusOnAppear
 import io.cttech.lighthouse.ui.components.HintBarHeight
 import io.cttech.lighthouse.ui.components.PillButton
 import io.cttech.lighthouse.ui.components.ProvideHints
+import io.cttech.lighthouse.ui.components.silentWhen
 import io.cttech.lighthouse.ui.components.trapFocus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -80,7 +85,7 @@ private sealed interface InfoState {
 /**
  * A game's details: cover, what the libretro database knows about it (genre, year, developer, players,
  * description), play time and the emulator it opens in. A plays, X favourites, B goes back; ▼ reaches the
- * description, which ▲ ▼ then scroll. Game info is downloaded per platform, only when the user presses Download.
+ * description, which ▲ ▼ then scroll, and below it the screenshots. The game's art fills the page behind. Game info is downloaded per platform, only when the user presses Download.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -120,6 +125,11 @@ internal fun GameDetailsPage(
     }
     fun changeCover() { openedBy = cover; onChangeCover() }
     val scope = rememberCoroutineScope()
+    val gameArt by vm.gameArt.collectAsStateWithLifecycle()
+    val art = gameArt[game.key]
+    val shots = art?.screenshots.orEmpty()
+    val gallery = remember(game.key) { ScreenshotsState() }
+    val descriptionFocus = remember { FocusRequester() }
     var info by remember(game.key) { mutableStateOf<InfoState>(InfoState.Loading) }
     var lastPlayed by remember(game.key) { mutableStateOf<Long?>(null) }
     val emulator = remember(game.key) { vm.emulatorName(game) }
@@ -168,13 +178,20 @@ internal fun GameDetailsPage(
         repeat(10) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { describe.requestFocus() }.getOrDefault(false)) return }
         runCatching { play.requestFocus() }
     }
-    /** B: a text being typed is cancelled first, then the page closes. */
-    fun back() { if (describing) scope.launch { endDescribing() } else onClose() }
-    androidx.activity.compose.BackHandler(enabled = describing) { back() }
+    /** Closes the full-screen screenshot, back to it in the row. */
+    fun closeScreenshot() {
+        gallery.open = null
+        scope.launch { repeat(10) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { gallery.requester.requestFocus() }.getOrDefault(false)) return@launch } }
+    }
+    /** B: an open screenshot closes or a text being typed is cancelled first, then the page closes. */
+    fun back() { if (gallery.open != null) closeScreenshot() else if (describing) scope.launch { endDescribing() } else onClose() }
+    androidx.activity.compose.BackHandler(enabled = describing || gallery.open != null) { back() }
 
     if (active) ProvideHints(listOf("B" to if (describing) "Cancel" else "Back", "X" to if (isFavourite) "Unfavourite" else "Favourite", "A" to if (coverFocused) "Change cover" else "Select")) { b ->
         when (b) { "B" -> back(); "X" -> onToggleFavourite(); "A" -> if (coverFocused) changeCover() }
     }
+    val found = (info as? InfoState.Found)?.info
+    val hasDescription = found?.description != null || (found == null && own != null)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -194,11 +211,38 @@ internal fun GameDetailsPage(
             },
     ) {
         // Small handhelds (4:3 at ~430dp wide, square ones): a smaller cover and title, facts in one column.
+        val maxWidth = maxWidth
+        val maxHeight = maxHeight
         val compact = maxWidth < 600.dp
-        val coverWidth = min(min(240.dp, (maxHeight - HintBarHeight - 80.dp) * (2f / 3f)), maxWidth * if (compact) 0.3f else 0.4f)
+        // Bigger ones: the screenshots along the bottom, and the page scrolls if that leaves too little for the rest.
+        // Not while typing: the keyboard needs the room.
+        val shotsBelow = !compact && shots.isNotEmpty()
+        val showShots = shots.isNotEmpty() && !describing && !renaming
+        val shotHeight = if (compact) 110.dp else if (maxHeight < 700.dp) 130.dp else 170.dp
+        val inView = maxHeight - HintBarHeight - 24.dp
+        val topHeight = (inView - shotHeight - 24.dp - 30.dp * io.cttech.lighthouse.ui.components.textScale().coerceAtLeast(1f)).coerceAtLeast(0.dp)
+        val coverRoom = if (shotsBelow) (topHeight - 40.dp).coerceAtLeast(210.dp) else maxHeight - HintBarHeight - 80.dp
+        val coverWidth = min(min(240.dp, coverRoom * (2f / 3f)), maxWidth * if (compact) 0.3f else 0.4f)
+        val outerScroll = rememberScrollState()
+        // Back on the cover or the buttons: the logo above them comes back into view too.
+        var atTop by remember { mutableStateOf(true) }
+        LaunchedEffect(atTop) { if (atTop) { androidx.compose.runtime.withFrameNanos { }; outerScroll.animateScrollTo(0) } }
+        var atShots by remember { mutableStateOf(false) }
+        LaunchedEffect(atShots) { if (atShots) { androidx.compose.runtime.withFrameNanos { }; outerScroll.animateScrollTo(outerScroll.maxValue) } }
+        DetailsBackdrop(remember(game.coverPath, art) { detailsPicture(game, art) })
         val edge = if (compact) 16.dp else 32.dp
-        Row(Modifier.fillMaxSize().padding(start = edge, end = edge, top = if (compact) 12.dp else 24.dp, bottom = HintBarHeight + 8.dp)) {
-            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        val screenshots: @Composable () -> Unit = {
+            ScreenshotRow(shots, gallery, above = if (hasDescription) descriptionFocus else play, cardHeight = shotHeight, edge = if (compact) 0.dp else edge, modifier = Modifier.onFocusChanged { atShots = it.hasFocus }.padding(top = 10.dp))
+        }
+        Column(
+            Modifier.fillMaxSize().silentWhen(gallery.open != null)
+                .padding(top = if (compact) 12.dp else if (shotsBelow) 16.dp else 24.dp, bottom = HintBarHeight + 8.dp)
+                .then(if (shotsBelow) Modifier.verticalScroll(outerScroll) else Modifier),
+        ) {
+        // Upright there's room to spare: the screenshots come straight after the rest rather than at the very bottom.
+        val fill = if (shotsBelow) Modifier.heightIn(min = if (maxWidth > maxHeight) topHeight else 0.dp) else Modifier.weight(1f)
+        Row(fill.fillMaxWidth().padding(horizontal = edge)) {
+            Column(Modifier.onFocusChanged { if (it.hasFocus) atTop = true }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 CoverCard(
                     game = game,
                     accent = accent,
@@ -220,8 +264,17 @@ internal fun GameDetailsPage(
             // description in its own scrolling box under fixed facts.
             val pageScroll = rememberScrollState()
             Column(Modifier.weight(1f).then(if (compact) Modifier.verticalScroll(pageScroll) else Modifier)) {
-                val found = (info as? InfoState.Found)?.info
-                Text(
+                val logo = art?.logo?.takeIf { logoReadable(art.logoLightness, Lh.colors.background) }
+                if (logo != null) {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    coil3.compose.AsyncImage(
+                        model = remember(logo) { coil3.request.ImageRequest.Builder(context).data(java.io.File(logo)).build() },
+                        contentDescription = shownTitle(game, found),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        alignment = androidx.compose.ui.Alignment.CenterStart,
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 280.dp).height(if (compact) 56.dp else 64.dp).semantics { heading() },
+                    )
+                } else Text(
                     shownTitle(game, found), color = Lh.colors.text,
                     fontSize = if (compact) 20.sp else 28.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 24.sp else 32.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
@@ -231,7 +284,8 @@ internal fun GameDetailsPage(
                 // Wraps: a Row squeezed the last button to nothing, its text then stood one letter per line and pushed
                 // everything below it off a small screen.
                 androidx.compose.foundation.layout.FlowRow(
-                    Modifier.padding(top = if (compact) 10.dp else 16.dp),
+                    Modifier.onFocusChanged { atTop = it.hasFocus }
+                        .downTo(descriptionFocus.takeIf { hasDescription && !describing && !renaming }).padding(top = if (compact) 10.dp else 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -281,7 +335,7 @@ internal fun GameDetailsPage(
                     }
                 }
                 Facts(
-                    columns = if (compact) 1 else 2,
+                    columns = if (maxWidth < 720.dp) 1 else 2,
                     facts = buildList {
                         found?.developer?.let { add("Developer" to it) }
                         found?.publisher?.takeIf { it != found.developer }?.let { add("Publisher" to it) }
@@ -297,8 +351,14 @@ internal fun GameDetailsPage(
                 @Composable
                 fun DescriptionAndCredit(text: String?, source: String) {
                     text?.let {
-                        if (compact) Description(it, Modifier, scroll = pageScroll, ownScroll = false)
-                        else Description(it, Modifier.weight(1f, fill = false))
+                        // ▼ at its end goes on to the screenshots.
+                        val size = when {
+                            compact -> Modifier
+                            shotsBelow -> Modifier.heightIn(max = 126.dp + (topHeight - 375.dp).coerceAtLeast(0.dp))
+                            else -> Modifier.weight(1f, fill = false)
+                        }
+                        if (compact) Description(it, size.focusRequester(descriptionFocus).focusProperties { up = play }, scroll = pageScroll, ownScroll = false, more = showShots)
+                        else Description(it, size.focusRequester(descriptionFocus).focusProperties { up = play }, more = showShots)
                     }
                     Text(GameInfo.credit(source), color = Lh.colors.textMuted.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 }
@@ -328,8 +388,12 @@ internal fun GameDetailsPage(
                     is InfoState.Found -> DescriptionAndCredit(s.info.description, s.info.source)
                 }
                 if (info !is InfoState.Found) own?.let { DescriptionAndCredit(it, GameInfo.SOURCE_OWN) }
+                if (compact && showShots) screenshots()
             }
         }
+        if (shotsBelow && showShots) screenshots()
+        }
+        if (active) ScreenshotViewer(shots, gallery, onClose = ::closeScreenshot)
     }
     FocusOnAppear(play, game.key)
 }
@@ -386,12 +450,14 @@ private fun Muted(text: String) =
 
 /** The description: focusable so the D-pad can reach it, then ▲ ▼ scroll it (▲ at the top goes back to the buttons). */
 @Composable
-private fun Description(
+internal fun Description(
     text: String,
     modifier: Modifier,
     scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
     /** False when [scroll] belongs to the page around it (small screens), which then does the scrolling. */
     ownScroll: Boolean = true,
+    /** Something comes after it, which ▼ at the end goes to. */
+    more: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf(false) }
@@ -406,7 +472,7 @@ private fun Description(
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
-                    Key.DirectionDown -> { if (scroll.value < scroll.maxValue) scope.launch { scroll.animateScrollBy(step) }; true }
+                    Key.DirectionDown -> if (scroll.value < scroll.maxValue) { scope.launch { scroll.animateScrollBy(step) }; true } else !more
                     Key.DirectionUp -> if (scroll.value > 0) { scope.launch { scroll.animateScrollBy(-step) }; true } else false
                     else -> false
                 }

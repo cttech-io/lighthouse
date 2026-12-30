@@ -5,6 +5,7 @@
 **New**
 - **Showcase, a new layout** for HOME and for platform tabs: the highlighted game's art, logo, details and description fill the top of the screen, with its covers below. Turn it on for HOME in Settings → Home, and for platform tabs with Y or in Settings → Appearance. New installs start with it on HOME; if you're updating, nothing changes until you choose it.
 - **Game art:** backgrounds, logos and screenshots, from Steam, libretro and, with a key, SteamGridDB. Nothing is downloaded until you say yes, the first time you use Showcase or in Settings → Covers. Games without any use their cover. It's part of backups.
+- **A new details page.** The game's art fills the page behind its details, its logo takes the place of the title, and its screenshots are in a row along the bottom. A opens a screenshot full screen, ◀ ▶ go through them. Games without art look as before, with their cover blurred behind.
 
 **Changed**
 - **Finding covers from libretro is much faster** when its list of names has to be searched.

@@ -81,6 +81,8 @@ object ButtonGlyphs {
         "□" -> "Square"
         "△" -> "Triangle"
         "◀ ▶" -> "Left or right"
+        "◀" -> "Left"
+        "▶" -> "Right"
         else -> g
     }
 }

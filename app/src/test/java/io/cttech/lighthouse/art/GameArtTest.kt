@@ -8,6 +8,7 @@ import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.system.CardSize
 import io.cttech.lighthouse.ui.home.ShowcasePicture
 import io.cttech.lighthouse.ui.home.ShowcaseSizes
+import io.cttech.lighthouse.ui.home.detailsPicture
 import io.cttech.lighthouse.ui.home.logoReadable
 import io.cttech.lighthouse.ui.home.showcasePicture
 import org.junit.Assert.assertEquals
@@ -39,6 +40,14 @@ class GameArtTest {
         assertEquals(1f, box.lightness, 0.001f)
         assertNull("nothing drawn", LogoBox.of(IntArray(60), w, 6))
         assertNull("a whole picture isn't a logo", LogoBox.of(IntArray(60) { 0xFF336699.toInt() }, w, 6))
+    }
+
+    @Test fun onlyRealBackgroundsAreSharpBehindTheDetails() {
+        val game = Game(key = "g", platformId = "gba", title = "G", coverPath = "/c.jpg")
+        assertEquals(ShowcasePicture("/b.jpg", soft = false), detailsPicture(game, GameArt(background = "/b.jpg", screenshots = listOf("/s.png"))))
+        assertEquals(ShowcasePicture("/s.png", soft = true), detailsPicture(game, GameArt(screenshots = listOf("/s.png"))))
+        assertEquals(ShowcasePicture("/c.jpg", soft = true), detailsPicture(game, null))
+        assertNull(detailsPicture(game.copy(coverPath = null), null))
     }
 
     @Test fun logosThatWouldVanishArentUsed() {
