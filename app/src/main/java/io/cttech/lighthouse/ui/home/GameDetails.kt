@@ -229,7 +229,7 @@ internal fun GameDetailsPage(
         LaunchedEffect(atTop) { if (atTop) { androidx.compose.runtime.withFrameNanos { }; outerScroll.animateScrollTo(0) } }
         var atShots by remember { mutableStateOf(false) }
         LaunchedEffect(atShots) { if (atShots) { androidx.compose.runtime.withFrameNanos { }; outerScroll.animateScrollTo(outerScroll.maxValue) } }
-        DetailsBackdrop(remember(game.coverPath, art) { detailsPicture(game, art) })
+        DetailsBackdrop(remember(game.coverPath, art) { softPicture(game, art) })
         val edge = if (compact) 16.dp else 32.dp
         val screenshots: @Composable () -> Unit = {
             ScreenshotRow(shots, gallery, above = if (hasDescription) descriptionFocus else play, cardHeight = shotHeight, edge = if (compact) 0.dp else edge, modifier = Modifier.onFocusChanged { atShots = it.hasFocus }.padding(top = 10.dp))

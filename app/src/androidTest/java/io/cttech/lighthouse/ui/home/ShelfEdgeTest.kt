@@ -79,7 +79,27 @@ class ShelfEdgeTest {
 
     @Test fun carousel() { show { CarouselShelf(games, 0, actions, refocus = false) }; stays() }
 
-    @Test fun showcaseTab() { show { ShowcaseShelf(games, 0, actions, refocus = false, cardSize = io.cttech.lighthouse.system.CardSize.Medium, onShow = {}) {} }; stays() }
+    /** Cards that open and close under the focus: every game is still reached, one press each. */
+    @Test fun wideCards() {
+        val art = io.cttech.lighthouse.art.GameArt(background = "/nowhere/background.jpg")
+        show { CarouselShelf(games, 0, actions, refocus = false, wideArt = { art }) }
+        for (g in listOf("g2", "g3")) { Thread.sleep(300); move(FocusDirection.Right); assertEquals(g, onGame) }
+        stays()
+    }
+
+    @Test fun wideCardsOnHome() {
+        val art = io.cttech.lighthouse.art.GameArt(background = "/nowhere/background.jpg")
+        show {
+            HomeDashboard(
+                rows = listOf(HomeRow("row", "row", games.map { HomeItem.GameItem(it) }, true)), statusLine = "", rememberedKey = null, actions = actions,
+                onFocusedKey = { k -> onGame = games.first { k.endsWith(it.key) }.key }, onOpenPlatform = {}, refocus = false, wideArt = { art },
+            )
+        }
+        for (g in listOf("g2", "g3")) { Thread.sleep(300); move(FocusDirection.Right); assertEquals(g, onGame) }
+        stays()
+    }
+
+    @Test fun showcaseTab() { show { ShowcaseShelf(games, 0, actions, refocus = false, cardSize = io.cttech.lighthouse.system.CardSize.Medium) {} }; stays() }
 
     /** Every row of a Showcase HOME can be reached, down and back up, though only one and a bit are on screen. */
     @Test fun showcaseHome() {

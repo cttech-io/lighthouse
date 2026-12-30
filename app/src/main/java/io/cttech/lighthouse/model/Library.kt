@@ -51,6 +51,12 @@ enum class HomeLayout(val label: String) { Carousel("Carousel"), Grid("Grid"), L
 /** How the HOME page shows its sections. [Showcase]: the focused game's art, logo and info on top, one section at a time below. */
 enum class HomePageLayout(val label: String) { Rows("Rows"), Showcase("Showcase") }
 
+/**
+ * What the layouts other than Showcase do with the highlighted game's art: nothing, show it behind everything, or open the
+ * card into it. Only rows that go sideways have room for a wide card; the others show the backdrop then.
+ */
+enum class ArtStyle(val label: String) { Off("Off"), Backdrop("Backdrop"), WideCard("Wide card") }
+
 /** One of the user's own shelves; [keys] are its games in the order they were added. */
 data class GameCollection(val id: Long, val name: String, val keys: List<String>) {
     /** Its id in the HOME section order (Settings → Home → Home sections). */

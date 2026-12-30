@@ -87,6 +87,8 @@ internal fun HomeDashboard(
     onDoneMoving: () -> Unit = {},
     /** Showcase: drawn above the rows, which then go by one at a time with this size of card. Null: all rows, as many as fit. */
     showcase: (@Composable () -> Unit)? = null,
+    /** Game art as wide cards: a game's art, for the focused card to open into. Not in Showcase. */
+    wideArt: ((io.cttech.lighthouse.model.Game) -> io.cttech.lighthouse.art.GameArt?)? = null,
     onFocusedItem: (HomeItem) -> Unit = {},
 ) {
     val requester = remember { FocusRequester() }
@@ -189,8 +191,10 @@ internal fun HomeDashboard(
                                         ) else Modifier,
                                     )
                                     // The others slide aside as a moved favourite passes them.
-                                    .then(if (row.id == FAVOURITES_ROW) Modifier.animateItem() else Modifier)
-                                    .width(if (showcase != null) sizes.card else if (row.hero) LocalCardMetrics.current.heroWidth else LocalCardMetrics.current.rowWidth),
+                                    .then(if (row.id == FAVOURITES_ROW) Modifier.animateItem() else Modifier),
+                                width = if (showcase != null) sizes.card else if (row.hero) LocalCardMetrics.current.heroWidth else LocalCardMetrics.current.rowWidth,
+                                // Not while a favourite is being moved: the row would jump about under it.
+                                wide = if (showcase == null && movingFavourite == null) wideArt?.invoke(item.game) else null,
                                 focusedScale = if (lifted) 1.14f else 1.07f,
                                 onFocused = { onFocusedKey(position); onFocusedItem(item) },
                                 onLaunch = { actions.onLaunch(item.game) },

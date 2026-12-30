@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import io.cttech.lighthouse.model.COLLECTION_SECTION_PREFIX
+import io.cttech.lighthouse.model.ArtStyle
 import io.cttech.lighthouse.model.HomeLayout
 import io.cttech.lighthouse.model.HomePageLayout
 import org.json.JSONObject
@@ -356,6 +357,15 @@ class AppSettings(context: Context) {
         prefs.edit().putString(KEY_HOME_LAYOUT, l.name).apply()
     }
 
+    /** Game art in the layouts besides Showcase. */
+    var artStyle by mutableStateOf(enumPref(KEY_ART_STYLE, ArtStyle.Off))
+        private set
+
+    fun updateArtStyle(s: ArtStyle) {
+        artStyle = s
+        prefs.edit().putString(KEY_ART_STYLE, s.name).apply()
+    }
+
     /** The stats line at the top of HOME (games, apps, free space, last scan). Off by default. */
     var showHomeStats by mutableStateOf(prefs.getBoolean(KEY_HOME_STATS, false))
         private set
@@ -607,6 +617,7 @@ class AppSettings(context: Context) {
         const val KEY_ACCENT = "accent_color"
         const val KEY_LAYOUT = "layout"
         const val KEY_HOME_LAYOUT = "home_layout"
+        const val KEY_ART_STYLE = "art_style"
         const val KEY_HOME_ORDER = "home_section_order"
         const val KEY_HOME_HIDDEN = "home_sections_hidden"
         const val KEY_HOME_STATS = "home_stats"
@@ -623,7 +634,7 @@ class AppSettings(context: Context) {
             KEY_TEXT_SIZE,
             KEY_HAPTIC_STRENGTH, KEY_HAPTIC_LAST, KEY_HOME_BUTTON, KEY_GLYPH_STYLE, KEY_SGDB, KEY_COVER_AUTO, KEY_GAME_INFO, KEY_THEME, KEY_FONT, KEY_TAB_ORDER,
             KEY_TAB_LABELS, KEY_EMULATORS, KEY_GAME_EMULATORS, KEY_GAME_OVERRIDES, KEY_LAST_DISC, KEY_GAME_TITLES, KEY_WIFI_NAME, KEY_TS_EXIT_NODE, KEY_CARD_SIZE, KEY_WALLPAPER,
-            KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_LAYOUT, KEY_HOME_ORDER, KEY_ART,
+            KEY_WALLPAPER_SCOPE, KEY_LAYOUT, KEY_HOME_LAYOUT, KEY_HOME_ORDER, KEY_ART, KEY_ART_STYLE,
         )
 
         /** Settings this version doesn't know are let through: nothing reads them. */

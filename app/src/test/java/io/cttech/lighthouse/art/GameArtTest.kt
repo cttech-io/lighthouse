@@ -6,10 +6,11 @@ import io.cttech.lighthouse.covers.LibretroThumbnails
 import io.cttech.lighthouse.metadata.SteamStore
 import io.cttech.lighthouse.model.Game
 import io.cttech.lighthouse.system.CardSize
+import io.cttech.lighthouse.ui.components.wideCardWidth
 import io.cttech.lighthouse.ui.home.ShowcasePicture
 import io.cttech.lighthouse.ui.home.ShowcaseSizes
-import io.cttech.lighthouse.ui.home.detailsPicture
 import io.cttech.lighthouse.ui.home.logoReadable
+import io.cttech.lighthouse.ui.home.softPicture
 import io.cttech.lighthouse.ui.home.showcasePicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,10 +45,16 @@ class GameArtTest {
 
     @Test fun onlyRealBackgroundsAreSharpBehindTheDetails() {
         val game = Game(key = "g", platformId = "gba", title = "G", coverPath = "/c.jpg")
-        assertEquals(ShowcasePicture("/b.jpg", soft = false), detailsPicture(game, GameArt(background = "/b.jpg", screenshots = listOf("/s.png"))))
-        assertEquals(ShowcasePicture("/s.png", soft = true), detailsPicture(game, GameArt(screenshots = listOf("/s.png"))))
-        assertEquals(ShowcasePicture("/c.jpg", soft = true), detailsPicture(game, null))
-        assertNull(detailsPicture(game.copy(coverPath = null), null))
+        assertEquals(ShowcasePicture("/b.jpg", soft = false), softPicture(game, GameArt(background = "/b.jpg", screenshots = listOf("/s.png"))))
+        assertEquals(ShowcasePicture("/s.png", soft = true), softPicture(game, GameArt(screenshots = listOf("/s.png"))))
+        assertEquals(ShowcasePicture("/c.jpg", soft = true), softPicture(game, null))
+        assertNull(softPicture(game.copy(coverPath = null), null))
+    }
+
+    @Test fun aWideCardFitsTheScreen() {
+        assertEquals(400f, wideCardWidth(150.dp, 1067.dp, 1f)!!.value, 0.1f)
+        assertEquals("small screens: what fits", (430 - 96) / 1.2f, wideCardWidth(150.dp, 430.dp, 1.2f)!!.value, 0.1f)
+        assertNull("hardly wider than the cover", wideCardWidth(200.dp, 360.dp, 1f))
     }
 
     @Test fun logosThatWouldVanishArentUsed() {

@@ -58,7 +58,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.cttech.lighthouse.art.GameArt
 import io.cttech.lighthouse.model.Game
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.unit.Dp
 
 
 /**
@@ -79,8 +83,13 @@ fun CoverCard(
     onToggleFavourite: () -> Unit,
     /** Start button or long-press: game options (change cover…). */
     onOptions: () -> Unit = {},
+    /** The cover's width, when the card sizes itself so that it can open into [wide]; else [modifier] says how wide it is. */
+    width: Dp? = null,
+    /** Art to open into, shortly after the card gets focus. */
+    wide: GameArt? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val opening = if (width != null) rememberWideCard(width, wide, focused, drawnScale / focusedScale) else null
     val ticks = rememberTicks()
     val corner = Lh.theme.coverCorner
     val CoverShape = remember(corner) { RoundedCornerShape(corner) }
@@ -95,8 +104,8 @@ fun CoverCard(
 
     Box(
         modifier
-            .aspectRatio(2f / 3f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(opening?.modifier ?: Modifier.aspectRatio(2f / 3f))
+            .graphicsLayer { val s = opening?.scale(scale) ?: scale; scaleX = s; scaleY = s }
             .then(if (focused) Modifier.shadow(16.dp, CoverShape, ambientColor = accent, spotColor = accent) else Modifier)
             .background(brush, CoverShape)
             .drawWithContent {
@@ -151,7 +160,8 @@ fun CoverCard(
         if (game.coverPath != null) {
             // Real artwork, decoded at the largest size the card is drawn at: focus scaling is a draw-time
             // transform, so decoding at the layout size alone would leave the focused card blurry.
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clip(CoverShape)) {
+            // The cover keeps its size while the card opens, or it would be decoded again on every frame.
+            androidx.compose.foundation.layout.BoxWithConstraints((if (width != null) Modifier.fillMaxHeight().requiredWidth(width).align(Alignment.CenterStart) else Modifier.fillMaxSize()).clip(CoverShape)) {
                 val context = LocalPlatformContext.current
                 val bounded = constraints.hasBoundedWidth && constraints.hasBoundedHeight
                 val w = if (bounded) (constraints.maxWidth * drawnScale).roundToInt() else 0
@@ -201,6 +211,7 @@ fun CoverCard(
             }
             }
         }
+        if (opening != null) WideArt(opening, game, drawnScale, CoverShape)
         if (game.offline) androidx.compose.foundation.layout.BoxWithConstraints(
             // Under the ring and the heart; the title behind stays readable.
             Modifier.fillMaxSize().clearAndSetSemantics {}.background(Color.Black.copy(alpha = 0.45f), CoverShape),
