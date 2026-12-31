@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (in testing)
+## 0.6.0 (2026-12-31)
 
 **New**
 - **Showcase, a new layout** for HOME and for platform tabs: the highlighted game's art, logo, details and description fill the top of the screen, with its covers below. Turn it on for HOME in Settings → Home, and for platform tabs with Y or in Settings → Appearance. New installs start with it on HOME; if you're updating, nothing changes until you choose it.
@@ -10,8 +10,6 @@
 
 **Changed**
 - **Finding covers from libretro is much faster** when its list of names has to be searched.
-
-## 0.5.2 (in testing)
 
 **Fixed**
 - **Games no longer show "SD card out" while the device starts up.** Android only makes storage available a few seconds after Lighthouse appears, so every game was greyed out, even on internal storage. If the card really is out, its games are greyed out about a minute after starting.

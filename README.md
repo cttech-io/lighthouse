@@ -6,20 +6,20 @@ An open-source, controller-first game launcher for Android handhelds.
 
 Lighthouse puts your emulated games, Android games, PC games and streaming in one library. Each platform gets its own tab, switched with the shoulder buttons, and a console-style HOME page sits in front of them all. It's built to be driven entirely from a controller. It has **no analytics or tracking**, and needs **no root** (root unlocks a few optional extras).
 
-> **Status:** v0.5.1. Developed and used daily as the Home app on AYN Odin 2 and Odin 3 Portals, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
+> **Status:** v0.6.0. Developed and used daily as the Home app on AYN Odin 2 and Odin 3 Portals, and tested on Android emulators (Android 11 and 17) at the screen sizes of other popular handhelds (Odin 2 / Mini, Retroid Pocket Mini, Anbernic 4:3 and square). Expect rough edges, and please [report them](../../issues).
 
-![HOME: favourites and continue playing](docs/screenshots/home.png)
+![HOME in the Showcase layout: Hollow Knight: Silksong's art, logo and description above the favourites](docs/screenshots/home.png)
 
 | | |
 |---|---|
 | ![A PS2 tab in List + Details: Shadow of the Colossus](docs/screenshots/list.png) | ![Details page: Hollow Knight: Silksong](docs/screenshots/details.png) |
-| List + Details: the focused game's cover, info and description | A game's details page (Start → Details), here with info from the Steam store |
+| List + Details: the focused game's cover, info and description | A game's details page (Start → Details), with its art, logo and screenshots |
+| ![HOME with a favourite opened into a wide card: Shadow of the Colossus](docs/screenshots/wide.png) | ![GameCube tab in Carousel view, with the game's art behind it](docs/screenshots/tab.png) |
+| Wide card: the highlighted cover opens into its art | Backdrop: the highlighted game's art behind any layout, here Carousel |
 | ![A game's options in a panel on the right](docs/screenshots/menu.png) | ![Quick Settings: brightness, volume and switches](docs/screenshots/quick.png) |
 | Start opens a game's options | Quick Settings: brightness, volume, Wi-Fi, Bluetooth and more, from the top bar |
-| ![GBA tab in Grid view with box art](docs/screenshots/tab-gba.png) | ![N64 tab in Carousel view](docs/screenshots/tab.png) |
-| Grid view, with box art found automatically | Carousel view (Y switches between List, Carousel and Grid) |
-| ![HOME in the Daylight theme](docs/screenshots/daylight.png) | ![First-run setup: ROM folders found automatically](docs/screenshots/setup.png) |
-| Daylight, one of ten built-in themes | First-run setup finds your ROM folders |
+| ![GBA tab in Grid view with box art](docs/screenshots/tab-gba.png) | ![HOME in the Daylight theme](docs/screenshots/daylight.png) |
+| Grid view, with box art found automatically (Y switches layout) | Daylight, one of ten built-in themes, with HOME in rows |
 
 <sub>Game artwork and trademarks belong to their respective owners.</sub>
 
@@ -46,15 +46,17 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 - **Help test it:** see [Testing Lighthouse](docs/TESTING.md), especially if you have a handheld other than an Odin 2 or Odin 3 Portal.
 - **Play time** per game (optional): how long the game was actually in front, so sleep and switching to other apps don't count. It needs Android's Usage access, which you allow in Settings → Library.
 
-**Covers**
+**Covers and game art**
 - Your own images first (a picture named like the ROM, or in `Lighthouse/covers/<platform>/`).
 - Then, if you allow it: libretro box art, or SteamGridDB with a free API key. You can send the key from your phone by scanning a QR code.
+- Backgrounds, logos and screenshots too, if you allow it, from Steam, libretro and, with a key, SteamGridDB. They fill the Showcase layout and the details pages, and can sit behind the other layouts (Backdrop) or open from the highlighted cover (Wide card).
 - A cover picker for anything you want to change: select the cover on a game's details page.
-- A details page for each game (Start → Details): genre, release date, developer, players and a description (from the libretro database for ROMs, the Steam store for Android and PC games, and Wikipedia for anything they miss), fetched when you ask or automatically, plus your play time and the emulator it opens in.
+- A details page for each game (Start → Details): genre, release date, developer, players and a description (from the libretro database for ROMs, the Steam store for Android and PC games, and Wikipedia for anything they miss), fetched when you ask or automatically, plus its screenshots, your play time and the emulator it opens in.
 - Rename a game, or write your own description for one no database knows, such as a ROM hack.
 
 **HOME and navigation**
 - HOME page rows: Favourites, Continue playing, Recently added, Streaming, On your PC, Platforms. Reorder or hide any of them.
+- **Showcase**, for HOME and platform tabs: the highlighted game's art, logo and description on top, covers below. HOME can also show its rows as they are.
 - Carousel, grid or List + Details (names down the left, the game's cover and info on the right) for platform tabs, and three card sizes that scale with your screen.
 - Quick settings behind one button in the top bar (brightness, volume, Wi-Fi, Bluetooth, mute, haptics, battery saver). A switches a tile and X opens the rest of its settings. With root, Wi-Fi, Bluetooth and battery saver switch silently. The Wi-Fi page also shows a wired (Ethernet) connection, and if **Tailscale** is installed it has a tile of its own, whose page can switch to an exit node you name in Settings → System.
 - With root, a missing RetroArch core can be downloaded and installed from the "Core not installed" pop-up (from libretro's build server, only when you press the button).
@@ -73,7 +75,7 @@ Lighthouse puts your emulated games, Android games, PC games and streaming in on
 | A | Play / select |
 | B | All apps (on a shelf), back (anywhere else) |
 | X | Favourite |
-| Y | Switch layout: List + Details, Carousel, Grid |
+| Y | Switch layout: Carousel, Grid, List + Details, Showcase (search on HOME) |
 | L1 / R1 | Previous / next tab |
 | Select | Settings |
 | Start (or long-press) | Game options: details, favourite, collections, rename, emulator, hide |
@@ -93,7 +95,7 @@ To check a download, see [Verifying a release](SECURITY.md#verifying-a-release).
 
 ## Privacy
 
-Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro's box art, from its server or GitHub, and SteamGridDB with your own key) or game info (a platform's libretro database from GitHub, for Android and PC games the Steam store, and for games neither knows Wikipedia and Wikidata; Steam and Wikipedia are sent the game's name). Game info is only fetched when you press Get game info on a details page, or for the whole library if you choose Automatically in Settings → Covers. "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open. Backups are files on your own storage; nothing is uploaded, and a backup includes your SteamGridDB key if you added one.
+Lighthouse has no analytics, accounts, ads or tracking. It only goes online when you ask it to fetch covers (libretro's box art, from its server or GitHub, and SteamGridDB with your own key), game art (the same two, and the Steam store, which is sent the game's name) or game info (a platform's libretro database from GitHub, for Android and PC games the Steam store, and for games neither knows Wikipedia and Wikidata; Steam and Wikipedia are sent the game's name). Game info is only fetched when you press Get game info on a details page, or for the whole library if you choose Automatically in Settings → Covers. "Send from phone" runs a short-lived HTTPS page on your local network, only while that screen is open. Backups are files on your own storage; nothing is uploaded, and a backup includes your SteamGridDB key if you added one.
 
 If Lighthouse crashes, it saves a crash report on the device and asks about it the next time it opens. Nothing is sent automatically: you can read the report, then send it yourself (a pre-filled GitHub issue, an email to lighthouse@cttech.io from your own email app, or the share sheet), or delete it. File paths under shared storage are removed from the report. The latest one stays in Settings → System → About until you delete it.
 
@@ -128,6 +130,7 @@ app/src/main/java/io/cttech/lighthouse/
   library/       platforms, folder detection, ROM scanning, apps, Moonlight, pinned shortcuts
   launch/        launch profiles (assets/launch_profiles.json) and the launcher
   backup/        backup and restore (one zip; games re-matched by platform + file name)
+  art/           backgrounds, logos and screenshots: finding and storing them
   covers/        cover sources (local, libretro, SteamGridDB) and storage
   metadata/      game info for the details page (libretro database, Steam, Wikipedia/Wikidata)
   data/db/       Room database; schemas in app/schemas/
