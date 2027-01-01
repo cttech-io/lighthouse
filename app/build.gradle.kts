@@ -17,7 +17,7 @@ val releaseStorePassword: String? = keystoreProps.getProperty("storePassword") ?
 
 android {
     namespace = "io.cttech.lighthouse"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "io.cttech.lighthouse"
@@ -94,6 +94,8 @@ android {
 
 kotlin {
     jvmToolchain(21)
+    // runCatching { } with its result left alone is how "try it, and never mind if it fails" is written here.
+    compilerOptions { freeCompilerArgs.addAll("-Xwarning-level=RETURN_VALUE_NOT_USED:disabled", "-Xwarning-level=RETURN_VALUE_NOT_USED_COERCION:disabled") }
 }
 
 room {

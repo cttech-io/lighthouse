@@ -103,7 +103,7 @@ Play time is optional and needs Android's **Usage access**. With it, Lighthouse 
 
 ## Building
 
-Requires JDK 21 and the Android SDK (API 37).
+Requires JDK 21 and the Android SDK (API 37.2).
 
 ```bash
 ./gradlew testSideloadDebugUnitTest      # unit tests

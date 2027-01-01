@@ -112,7 +112,7 @@ internal fun rememberWideCard(cover: Dp, art: GameArt?, focused: Boolean, growth
     val inView = remember { BringIntoViewRequester() }
     val density = LocalDensity.current
     LaunchedEffect(opens, full) {
-        if (!opens || full == null) { open.animateTo(0f, tween(CLOSE_MS)); return@LaunchedEffect }
+        if (!opens) { open.animateTo(0f, tween(CLOSE_MS)); return@LaunchedEffect }
         // Going quickly along a row opens nothing on the way.
         delay(REST_MS)
         open.animateTo(1f, tween(OPEN_MS))
