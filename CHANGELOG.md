@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (in testing)
+
+**Changed**
+- **Newer versions of the libraries Lighthouse is built with**, such as Android's interface toolkit. Nothing should look or work differently.
+
 ## 0.6.0 (2026-12-31)
 
 **New**
